@@ -57,6 +57,10 @@ def _active_org_admin(user: 'User | AnonymousUser') -> bool:
 
 @rules.predicate
 def _superuser_only(user: 'User | AnonymousUser') -> bool:
+    if user is None or not user.is_authenticated:
+        return False
+    if not enforcement_enabled():
+        return True
     return bool(user) and user.is_superuser
 
 

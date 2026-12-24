@@ -92,6 +92,12 @@ class AdminPermRuleTests(TestCase):
         # 谓词在调用时读开关：总闸关闭后回到上游 is_authenticated 语义（人人通过）
         self.assertTrue(self.annotator.has_perm(all_permissions.projects_create))
 
+    @override_settings(IAM_ENFORCEMENT=False)
+    def test_enforcement_off_falls_open_for_organizations_create(self) -> None:
+        # 总闸关闭时 organizations.create 也回到上游 is_authenticated 语义（API POST 仍由 ALLOW_ORGANIZATION_CREATION 门控）
+        self.assertTrue(self.annotator.has_perm(all_permissions.organizations_create))
+        self.assertFalse(self.anonymous.has_perm(all_permissions.organizations_create))
+
     def test_register_is_idempotent(self) -> None:
         iam_rules.register()
         iam_rules.register()
