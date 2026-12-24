@@ -11,6 +11,8 @@ import { cn } from "../../utils/bem";
 import { isDefined } from "../../utils/helpers";
 import { ImportModal } from "../CreateProject/Import/ImportModal";
 import { ExportPage } from "../ExportPage/ExportPage";
+// [iam] 定制点：组织管理员判定（门控导入/导出入口）
+import { useIsOrgAdmin } from "../../iam/hooks";
 import { clearProjectHotkeysRuntime } from "@humansignal/app-common/pages/AccountSettings/hooks/useHotkeys";
 import { initializeDataManager } from "./initializeDataManager";
 import { useReloadDataManagerOnProjectChange } from "./useReloadDataManagerOnProjectChange";
@@ -34,6 +36,12 @@ export const DataManagerPage = ({ ...props }) => {
   const history = useHistory();
   const api = useAPI();
   const { project } = useProject();
+  // [iam] 定制点：导入/导出/存储入口仅组织管理员可用（DM 事件回调里经 ref 读取）
+  const isAdmin = useIsOrgAdmin();
+  const isAdminRef = useRef(isAdmin);
+  useEffect(() => {
+    isAdminRef.current = isAdmin;
+  }, [isAdmin]);
   const setContextProps = useContextProps();
   const [crashed, _setCrashed] = useState(false);
   const [loading, setLoading] = useState(!window.DataManager || !window.LabelStudio);
@@ -63,7 +71,8 @@ export const DataManagerPage = ({ ...props }) => {
 
     const created = await initializeDataManager(
       root.current,
-      props,
+      // [iam] 定制点：非管理员隐藏 DM 的导入/导出入口（interfaces 经 props 覆盖默认值）
+      { ...props, interfaces: { import: isAdminRef.current, export: isAdminRef.current } },
       {
         ...params,
         project,
@@ -111,15 +120,18 @@ export const DataManagerPage = ({ ...props }) => {
     });
 
     dataManager.on("importClicked", () => {
+      if (!isAdminRef.current) return;
       history.push(buildLink("/data/import", { id: params?.id ?? project?.id }));
     });
 
     // Navigate to Storage Settings and auto-open Add Source Storage modal
     dataManager.on("openSourceStorageModal", () => {
+      if (!isAdminRef.current) return;
       history.push(buildLink("/settings/storage?open=source", { id: params?.id ?? project?.id }));
     });
 
     dataManager.on("exportClicked", () => {
+      if (!isAdminRef.current) return;
       history.push(buildLink("/data/export", { id: params?.id ?? project?.id }));
     });
 

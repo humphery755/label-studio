@@ -11,6 +11,8 @@ import { DataManagerPage } from "../DataManager/DataManager";
 import { SettingsPage } from "../Settings";
 import { EmptyProjectsList, ProjectsList } from "./ProjectsList";
 import { useAbortController, useUpdatePageTitle } from "@humansignal/core";
+// [iam] 定制点：组织管理员判定（门控项目创建）
+import { useIsOrgAdmin } from "../../iam/hooks";
 import "./Projects.prefix.css";
 
 const getCurrentPage = () => {
@@ -29,6 +31,8 @@ export const ProjectsPage = () => {
   const setContextProps = useContextProps();
 
   useUpdatePageTitle("Projects");
+  // [iam] 定制点：项目创建仅组织管理员可用
+  const isAdmin = useIsOrgAdmin();
   const defaultPageSize = Number.parseInt(localStorage.getItem("pages:projects-list") ?? 30);
 
   const [modal, setModal] = React.useState(false);
@@ -112,8 +116,9 @@ export const ProjectsPage = () => {
   React.useEffect(() => {
     // there is a nice page with Create button when list is empty
     // so don't show the context button in that case
-    setContextProps({ openModal, showButton: projectsList.length > 0 });
-  }, [projectsList.length]);
+    // [iam] 定制点：仅组织管理员显示创建按钮
+    setContextProps({ openModal, showButton: isAdmin && projectsList.length > 0 });
+  }, [projectsList.length, isAdmin]);
 
   return (
     <div className={cn("projects-page").toClassName()}>
@@ -130,10 +135,17 @@ export const ProjectsPage = () => {
               loadNextPage={loadNextPage}
               pageSize={defaultPageSize}
             />
-          ) : (
+          ) : isAdmin ? (
             <EmptyProjectsList openModal={openModal} />
+          ) : (
+            /* [iam] 定制点：非管理员的空态文案 */
+            <div className={cn("projects-page").elem("empty-hint").toClassName()}>
+              <h3>你尚未被分配任何项目</h3>
+              <p>请联系管理员将你加入项目。</p>
+            </div>
           )}
-          {modal && <CreateProject onClose={closeModal} />}
+          {/* [iam] 定制点：仅组织管理员可打开创建弹窗 */}
+          {isAdmin && modal && <CreateProject onClose={closeModal} />}
         </div>
       </Oneof>
     </div>

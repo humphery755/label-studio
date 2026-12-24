@@ -68,6 +68,21 @@
     margin-top: 6rem;
   }
 
+  /* [iam] 定制点：非管理员空态提示 */
+  &__empty-hint {
+    text-align: center;
+    padding: var(--p-large);
+
+    h3 {
+      margin: 0 0 var(--p-tight);
+      color: var(--color-neutral-content);
+    }
+
+    p {
+      color: var(--color-neutral-content-subtle);
+    }
+  }
+
   &__header {
     font-size: 32px;
     font-weight: 700;
