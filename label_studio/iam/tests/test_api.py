@@ -410,3 +410,26 @@ class LegacyGapFixTests(APITestCase):
         self.client.force_authenticate(user=self.annotator)
         response = self.client.get('/api/users/')
         self.assertEqual(response.status_code, 200, response.content[:300])
+
+    def test_member_delete_denied_for_non_creator_superuser(self) -> None:
+        # owner-only 语义锁定：平台超级用户若未创建该组织，own_organization 为空，
+        # 即便通过了 is_superuser 门禁仍被最终 owner 校验拒绝（修复前该路径不可达/语义不清）。
+        target = UserFactory()
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        non_creator_superuser = UserFactory(is_superuser=True, active_organization=self.org)
+        self.client.force_authenticate(user=non_creator_superuser)
+        response = self.client.delete(f'/api/organizations/{self.org.id}/memberships/{target.id}/')
+        self.assertEqual(response.status_code, 403, response.content[:300])
+        self.assertIsNone(OrganizationMember.objects.get(user=target, organization=self.org).deleted_at)
+
+    def test_member_delete_denied_for_promoted_non_creator_admin(self) -> None:
+        # owner-only 语义锁定：经角色提升（role=ADMIN）而非创建组织的管理员，
+        # 也不具备 owner/创建者权限，最终 owner 校验拒绝（门禁分支 inert 是设计意图，不是可静默打开的捷径）。
+        target = UserFactory()
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        promoted_admin = UserFactory(active_organization=self.org)
+        set_member(promoted_admin, self.org, role=Role.ADMIN)
+        self.client.force_authenticate(user=promoted_admin)
+        response = self.client.delete(f'/api/organizations/{self.org.id}/memberships/{target.id}/')
+        self.assertEqual(response.status_code, 403, response.content[:300])
+        self.assertIsNone(OrganizationMember.objects.get(user=target, organization=self.org).deleted_at)
