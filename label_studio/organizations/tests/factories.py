@@ -1,9 +1,9 @@
 import factory
 from core.utils.common import load_func
 from django.conf import settings
-from django.utils import timezone
-from iam.roles import Role, RoleSource  # [iam] 定制点
-from organizations.models import Organization, OrganizationMember
+from iam.roles import Role  # [iam] 定制点
+from iam.tests.utils import set_member
+from organizations.models import Organization
 
 
 class OrganizationFactory(factory.django.DjangoModelFactory):
@@ -30,13 +30,4 @@ class OrganizationFactory(factory.django.DjangoModelFactory):
         if not create or not self.created_by:
             return
         # [iam] 定制点：测试用户保持历史全权语义
-        OrganizationMember.objects.update_or_create(
-            user=self.created_by,
-            organization=self,
-            defaults={
-                'role': Role.ADMIN,
-                'role_source': RoleSource.MANUAL,
-                'approved_at': timezone.now(),
-                'deleted_at': None,
-            },
-        )
+        set_member(self.created_by, self, role=Role.ADMIN)

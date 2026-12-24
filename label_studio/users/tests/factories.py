@@ -1,7 +1,6 @@
 import factory
-from django.utils import timezone
-from iam.roles import Role, RoleSource  # [iam] 定制点
-from organizations.models import OrganizationMember
+from iam.roles import Role  # [iam] 定制点
+from iam.tests.utils import set_member
 from users.models import User
 
 
@@ -24,13 +23,4 @@ class UserFactory(factory.django.DjangoModelFactory):
         self.active_organization = extracted
         self.save(update_fields=['active_organization'])
         # [iam] 定制点：测试用户保持历史全权语义
-        OrganizationMember.objects.update_or_create(
-            user=self,
-            organization=extracted,
-            defaults={
-                'role': Role.ADMIN,
-                'role_source': RoleSource.MANUAL,
-                'approved_at': timezone.now(),
-                'deleted_at': None,
-            },
-        )
+        set_member(self, extracted, role=Role.ADMIN)
