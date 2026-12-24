@@ -10,6 +10,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
+from iam.roles import Role, RoleSource  # [iam] 定制点：角色枚举
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,11 @@ class OrganizationMember(OrganizationMemberMixin, models.Model):
         'If NULL, the member is not considered deleted.',
     )
 
+    # [iam] 定制点：组织成员角色与准入（判定逻辑见 label_studio/iam/roles.py）
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.ANNOTATOR)
+    role_source = models.CharField(max_length=16, choices=RoleSource.choices, default=RoleSource.MANUAL)
+    approved_at = models.DateTimeField(null=True, blank=True)
+
     # objects = OrganizationMemberQuerySet.as_manager()
 
     @classmethod
@@ -74,6 +80,14 @@ class OrganizationMember(OrganizationMemberMixin, models.Model):
 
     class Meta:
         ordering = ['pk']
+        # [iam] 定制点：同一用户在同一组织只能有一条未删除的成员行，软删历史行可并存
+        constraints = [
+            models.UniqueConstraint(
+                fields=('user', 'organization'),
+                condition=models.Q(deleted_at__isnull=True),
+                name='uniq_active_organization_member',
+            )
+        ]
 
     def soft_delete(self):
         with transaction.atomic():
