@@ -34,7 +34,7 @@ export const OrgSwitcherContainer = () => {
 
   const handleSwitch = async (id: number) => {
     try {
-      await switchOrganization.mutateAsync(id);
+      await switchOrganization.mutateAsync({ pk: id });
     } catch {
       toast.show({ message: "组织切换失败，请重试", type: "error" });
     }

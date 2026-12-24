@@ -58,7 +58,15 @@ def _get_manageable_member(request: Request, pk: int, user_pk: int) -> 'tuple[Or
     from organizations.models import Organization, OrganizationMember
 
     org = get_object_or_404(Organization, pk=pk)
-    member = get_object_or_404(OrganizationMember, organization=org, user_id=user_pk)
+    # [iam] 定制点：活动行+软删行并存时避免 .get() 的 MultipleObjectsReturned 500，优先活动行
+    member = (
+        OrganizationMember.objects.filter(organization=org, user_id=user_pk, deleted_at__isnull=True).first()
+        or OrganizationMember.objects.filter(organization=org, user_id=user_pk).order_by('pk').first()
+    )
+    if member is None:
+        from django.http import Http404
+
+        raise Http404('组织成员不存在')
     return org, member
 
 

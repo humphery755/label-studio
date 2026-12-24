@@ -310,7 +310,13 @@ class OrganizationMemberDetailAPI(GetParentObjectMixin, generics.RetrieveDestroy
             raise PermissionDenied('You can delete members only for your current active organization')
 
         user = get_object_or_404(User, pk=user_pk)
-        member = get_object_or_404(OrganizationMember, user=user, organization=org)
+        # [iam] 定制点：活动行+软删行并存时避免 .get() 的 MultipleObjectsReturned 500，优先活动行
+        member = (
+            OrganizationMember.objects.filter(user=user, organization=org, deleted_at__isnull=True).first()
+            or OrganizationMember.objects.filter(user=user, organization=org).order_by('pk').first()
+        )
+        if member is None:
+            raise NotFound('Member not found')
         # [iam] 定制点：仅平台超级用户或本组织管理员可移除成员（修复任意成员可软删他人的越权）
         if not (request.user.is_superuser or is_org_admin(request.user, org.pk)):
             raise PermissionDenied('只有组织管理员可以移除成员')

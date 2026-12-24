@@ -1,10 +1,35 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { mock } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { mock, spyOn } from "bun:test";
 import { describe, expect, test } from "bun:test";
+import * as core from "@humansignal/core";
+import * as auth from "@humansignal/core/providers/AuthProvider";
 import { OrgSwitcher } from "./OrgSwitcher";
+import { useSwitchOrganization } from "../hooks";
 
 // jsdom 未实现 scrollIntoView；Select 的选项点击路径会调用它
 Element.prototype.scrollIntoView ??= () => {};
+
+describe("useSwitchOrganization (pins the { pk } contract of C1)", () => {
+  test("mutateAsync({ pk: id }) calls iamSwitchOrganization with { pk: id }", async () => {
+    const invoke = mock(async () => ({}));
+    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
+    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+
+    const Probe = () => {
+      const mutation = useSwitchOrganization();
+      return <button onClick={() => void mutation.mutateAsync({ pk: 2 })}>switch</button>;
+    };
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText("switch"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("iamSwitchOrganization", { pk: 2 }));
+  });
+});
 
 describe("OrgSwitcher", () => {
   const orgs = [

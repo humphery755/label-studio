@@ -1,3 +1,4 @@
+from django.utils import timezone
 """管理 API（组织切换、成员审批/角色、项目成员）与成员删除门禁、用户列表权限：集成测试。"""
 
 from organizations.models import OrganizationMember
@@ -433,3 +434,34 @@ class LegacyGapFixTests(APITestCase):
         response = self.client.delete(f'/api/organizations/{self.org.id}/memberships/{target.id}/')
         self.assertEqual(response.status_code, 403, response.content[:300])
         self.assertIsNone(OrganizationMember.objects.get(user=target, organization=self.org).deleted_at)
+
+    def test_approve_with_duplicate_member_rows_returns_200_not_500(self) -> None:
+        """活动行+软删行并存时管理端点不得 500（MultipleObjectsReturned 回归）。"""
+        target = UserFactory()
+        set_member(target, self.org, role=Role.ANNOTATOR, approved=False)
+        active = OrganizationMember.objects.get(user=target, organization=self.org)
+        deleted = OrganizationMember.objects.create(
+            user=target, organization=self.org, role=Role.ANNOTATOR, approved_at=None, deleted_at=timezone.now()
+        )
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.post(f'/api/iam/organizations/{self.org.id}/members/{target.id}/approve/')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        active.refresh_from_db()
+        self.assertIsNotNone(active.approved_at)
+        deleted.refresh_from_db()
+        self.assertIsNone(deleted.approved_at)
+
+    def test_member_delete_with_duplicate_rows_returns_success_not_500(self) -> None:
+        """组织创建者删除成员时若存在活动行+软删行并存，不得 500。"""
+        target = UserFactory()
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        active = OrganizationMember.objects.get(user=target, organization=self.org)
+        deleted = OrganizationMember.objects.create(
+            user=target, organization=self.org, role=Role.ANNOTATOR, approved_at=timezone.now(), deleted_at=timezone.now()
+        )
+        owner = self.org.created_by
+        self.client.force_authenticate(user=owner)
+        response = self.client.delete(f'/api/organizations/{self.org.id}/memberships/{target.id}/')
+        self.assertIn(response.status_code, (200, 204), response.content[:300])
+        active.refresh_from_db()
+        self.assertIsNotNone(active.deleted_at)

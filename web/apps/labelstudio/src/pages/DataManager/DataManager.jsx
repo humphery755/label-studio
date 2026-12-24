@@ -71,8 +71,8 @@ export const DataManagerPage = ({ ...props }) => {
 
     const created = await initializeDataManager(
       root.current,
-      // [iam] 定制点：非管理员隐藏 DM 的导入/导出入口（interfaces 经 props 覆盖默认值）
-      { ...props, interfaces: { import: isAdminRef.current, export: isAdminRef.current } },
+      // [iam] 定制点：非管理员隐藏 DM 的导入/导出入口（保留上游其余 interfaces 配置）
+      { ...props, interfaces: { ...props.interfaces, import: isAdminRef.current, export: isAdminRef.current } },
       {
         ...params,
         project,
