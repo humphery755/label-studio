@@ -16,3 +16,12 @@
 - **容器未设 `SECRET_KEY`**：每次重启随机生成，已登录会话会失效。持久化方案：写入 `mydata/.env`（容器内 `/label-studio/data/.env` 会被读取）或 compose environment 传入。
 - **登录无默认账号**：当前版本 migration 的 `add_users` 已被注释移除（`users/migrations/0001_squashed_*.py:73`），compose 也没设 `DJANGO_USERNAME/DJANGO_PASSWORD`；首次访问 http://localhost:8090 走 Web 注册页自建账号。实际库（外部 Postgres，`.env.local` 的 VECTOR_DB_*，usql 配置别名 `label_studio`，用户表叫 `htx_user` 不叫 `user`）中唯一账号为 `yuhui@tydic.com`（2026-12-16 自注册）。忘密码重置：`docker compose -f docker-compose.local.yml exec app label-studio reset_password`（交互式输入邮箱+新密码）。
 - **`.env-usql` 是多行 INI**：提取 DSN 用 `sed -n 's/^DSN=//p' .env-usql`，别用 `grep -A1 '\[别名\]'`（DSN 在别名行后第 3 行，会漏匹配得到空 DSN，报 "not connected"）。
+
+## IAM（组织与权限定制，2026-12-24 落地）
+
+- **定制目录**：`label_studio/iam/`（后端 Django app）与 `web/apps/labelstudio/src/iam/`（前端）。原文件的接线点清单见 `docs/superpowers/specs/2026-12-24-iam-enforcement-design.md` §6.2，每处标注 `# [iam] 定制点`（前端 `// [iam] 定制点`）。升级上游时逐一核对这些接线点。
+- **总闸**：环境变量 `IAM_ENFORCEMENT`（默认 `true`）。置 `false` 时规则/对象级/准入门全部回退上游「登录即全权」行为（部署出错时的逃生通道；注意规则注册在进程启动时判定，切换开关需重启）。
+- **运维命令**：`label-studio iam_promote <email> [--org <pk>] [--revoke]`——把成员提为管理员并批准（`--revoke` 反向）。容器内：`docker compose -f docker-compose.local.yml exec app label-studio iam_promote <email> ...`。
+- **租户（组织）创建 runbook**：`Organization.created_by` 是 OneToOne，第二个租户起不要填它——超级用户在 Django admin 建 Organization（`created_by` 留空）→ `iam_promote <email> --org <pk>` 设首个管理员。组织的兜底保护是「最后一名管理员不可降级/移除」。
+- **迁移语义**：`organizations/0009` 把存量未删除成员全部置为 `admin` + 已批准（零行为突变）——上线后按需用管理界面逐个降级。
+- **关键行为**：新注册（含邀请链接注册）一律待批准；标注员只看到被分配的项目、只能改自己的标注；管理类 API（建项目/存储/ML/webhook/导出/成员管理）仅组织管理员；跨组织对象按「对象所在组织」判定。
