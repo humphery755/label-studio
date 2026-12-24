@@ -464,6 +464,11 @@ stages:
       password: StrongPassw0rd
     method: POST
   response:
+    # [iam] 定制点：邀请注册用户批准为组织管理员，保持夹具历史全权语义
+    verify_response_with:
+      function: tests.utils:approve_signup_membership
+      extra_kwargs:
+        email: other_user@heartex.com
     status_code: 302
 - name: create_draft
   request:

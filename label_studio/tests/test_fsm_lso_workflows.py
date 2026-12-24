@@ -677,6 +677,8 @@ class TestColdStartScenarios:
             title='Bulk Cold Start Test',
             label_config='<View><Text name="text" value="$text"/><Choices name="label" toName="text"><Choice value="positive"/><Choice value="negative"/></Choices></View>',
             created_by=business_client.user,
+            # [iam] 定制点：项目归属请求者的活动组织，对象权限按对象组织校验成员资格
+            organization=business_client.user.active_organization,
         )
         project.save()
 

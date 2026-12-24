@@ -30,7 +30,12 @@ def test_delete_tasks_predictions_bumps_task_updated_at(business_client):
 @pytest.mark.parametrize('memory_efficient', [True, False])
 def test_import_predictions_api_bumps_task_updated_at(business_client, memory_efficient):
     """POST /import/predictions bulk_creates (skipping Prediction.save()); both code paths must bump the task."""
-    project = Project.objects.create(title='Import predictions watermark', created_by=business_client.user)
+    project = Project.objects.create(
+        title='Import predictions watermark',
+        created_by=business_client.user,
+        # [iam] 定制点：项目归属请求者的活动组织，对象权限按对象组织校验成员资格
+        organization=business_client.user.active_organization,
+    )
     task = Task.objects.create(project=project, data={'text': 't'})
     untouched = Task.objects.create(project=project, data={'text': 'u'})
     old = timezone.now() - timedelta(days=3)
@@ -62,7 +67,12 @@ def test_import_predictions_api_bumps_task_updated_at(business_client, memory_ef
 def test_import_predictions_bumps_committed_batches_when_a_later_batch_fails(business_client, settings):
     """Memory-efficient import commits batch by batch; a later batch's 400 must not leave earlier ones unbumped."""
     settings.PREDICTION_IMPORT_BATCH_SIZE = 1
-    project = Project.objects.create(title='Partial import watermark', created_by=business_client.user)
+    project = Project.objects.create(
+        title='Partial import watermark',
+        created_by=business_client.user,
+        # [iam] 定制点：项目归属请求者的活动组织，对象权限按对象组织校验成员资格
+        organization=business_client.user.active_organization,
+    )
     task = Task.objects.create(project=project, data={'text': 't'})
     old = timezone.now() - timedelta(days=3)
     Task.objects.filter(pk=task.pk).update(updated_at=old)

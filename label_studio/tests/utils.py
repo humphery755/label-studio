@@ -441,8 +441,14 @@ def make_annotator(config, project, login=False, client=None):
 def invite_client_to_project(client, project):
     if apps.is_installed('annotators'):
         return client.get(f'/annotator/invites/{project.token}/')
-    else:
-        return SimpleNamespace(status_code=200)
+    # [iam] 定制点：社区版无邀请服务，夹具按历史语义写入组织成员与项目分配
+    from iam.roles import Role
+    from iam.tests.utils import set_member
+    from projects.models import ProjectMember
+
+    set_member(client.user, project.organization, role=Role.ANNOTATOR)
+    ProjectMember.objects.get_or_create(user=client.user, project=project, defaults={'enabled': True})
+    return SimpleNamespace(status_code=200)
 
 
 def login(client, email, password):
