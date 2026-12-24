@@ -7,6 +7,7 @@ from django.contrib.postgres.search import SearchQuery
 from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
+from organizations.tests.factories import OrganizationFactory
 from projects.models import Project
 from projects.tests.factories import ProjectFactory
 from tasks.models import Prediction, Task
@@ -163,11 +164,16 @@ class TestProjectHasPermission(TestCase):
 
         assert project.has_permission(user) is False
 
-    def test_project_without_organization_is_allowed(self):
-        project = Project.objects.create(title='No organization')
-        user = UserFactory()
+    def test_project_without_organization_is_denied_except_superuser(self):
+        # [iam] 控制器裁定（Task 6）：无组织项目没有可承载成员资格的组织，Spec §7.3 公式只放行平台超级用户；
+        # 这是记录在案的有意语义变更，不是遗留行为的回归。
+        org = OrganizationFactory()
+        member = UserFactory(active_organization=org)
+        superuser = UserFactory(is_superuser=True)
+        project = Project.objects.create(title='No organization', organization=None)
 
-        assert project.has_permission(user) is True
+        assert project.has_permission(member) is False
+        assert project.has_permission(superuser) is True
 
 
 class TestDeletePredictionsBumpsTaskUpdatedAt(TestCase):
