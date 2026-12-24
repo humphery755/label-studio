@@ -18,10 +18,11 @@ def set_member(
     approved: bool = True,
     source: RoleSource = RoleSource.MANUAL,
 ) -> 'OrganizationMember':
-    """把成员行置为指定状态；已有行（含软删行）就地更新，不新建重复行。"""
+    """把成员行置为指定状态：优先更新活动行，没有活动行时恢复最早的软删行，都没有才新建。"""
     from organizations.models import OrganizationMember
 
-    member = OrganizationMember.objects.filter(user=user, organization=organization).order_by('pk').first()
+    members = OrganizationMember.objects.filter(user=user, organization=organization)
+    member = members.filter(deleted_at__isnull=True).first() or members.order_by('pk').first()
     if member is None:
         member = OrganizationMember.objects.create(user=user, organization=organization)
     member.role = role

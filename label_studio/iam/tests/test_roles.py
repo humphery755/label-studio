@@ -101,14 +101,42 @@ class SetMemberTests(TestCase):
         self.assertIsNone(second.approved_at)
 
     def test_revives_soft_deleted_row(self) -> None:
+        # 状态 B：只有软删行 → 就地恢复，不新建行
         user, org = UserFactory(), OrganizationFactory()
         member = set_member(user, org)
         member.soft_delete()
-        revived = set_member(user, org, role=Role.ADMIN)
+
+        revived = set_member(user, org, role=Role.ADMIN, source=RoleSource.API)
+
         self.assertEqual(revived.pk, member.pk)
         revived.refresh_from_db()
         self.assertIsNone(revived.deleted_at)
+        self.assertEqual(revived.role, Role.ADMIN)
+        self.assertEqual(revived.role_source, RoleSource.API)
+        self.assertIsNotNone(revived.approved_at)
+        self.assertEqual(OrganizationMember.objects.filter(user=user, organization=org).count(), 1)
         self.assertTrue(is_org_admin(user, org.id))
+
+    def test_prefers_active_row_over_soft_deleted_row(self) -> None:
+        # 状态 A：软删行 pk 更小、活动行 pk 更大 → 必须更新活动行，软删行保持已删除
+        user, org = UserFactory(), OrganizationFactory()
+        removed = set_member(user, org)
+        removed.soft_delete()
+        active = OrganizationMember.objects.create(user=user, organization=org)
+        self.assertLess(removed.pk, active.pk)
+
+        updated = set_member(user, org, role=Role.ADMIN, source=RoleSource.SCIM)
+
+        self.assertEqual(updated.pk, active.pk)
+        updated.refresh_from_db()
+        self.assertEqual(updated.role, Role.ADMIN)
+        self.assertEqual(updated.role_source, RoleSource.SCIM)
+        self.assertIsNotNone(updated.approved_at)
+        self.assertIsNone(updated.deleted_at)
+        removed.refresh_from_db()
+        self.assertIsNotNone(removed.deleted_at)
+        self.assertEqual(removed.role, Role.ANNOTATOR)
+        self.assertEqual(OrganizationMember.objects.filter(user=user, organization=org).count(), 2)
 
 
 class FactoryDefaultsTests(TestCase):
