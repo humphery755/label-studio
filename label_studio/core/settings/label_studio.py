@@ -11,7 +11,8 @@ SECRET_KEY = generate_secret_key_if_missing(BASE_DATA_DIR)
 DJANGO_DB = get_env('DJANGO_DB', DJANGO_DB_SQLITE)
 DATABASES = {'default': DATABASES_ALL[DJANGO_DB]}
 
-MIDDLEWARE.append('organizations.middleware.DummyGetSessionMiddleware')
+MIDDLEWARE.append('iam.middleware.TenantSessionMiddleware')  # [iam] 定制点
+MIDDLEWARE.append('iam.middleware.ApprovalRequiredMiddleware')  # [iam] 定制点
 MIDDLEWARE.append('core.middleware.UpdateLastActivityMiddleware')
 if INACTIVITY_SESSION_TIMEOUT_ENABLED:
     MIDDLEWARE.append('core.middleware.InactivitySessionTimeoutMiddleWare')

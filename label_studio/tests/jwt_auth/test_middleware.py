@@ -1,4 +1,6 @@
 import pytest
+from iam.roles import Role  # [iam] 定制点
+from iam.tests.utils import set_member  # [iam] 定制点
 from jwt_auth.models import LSAPIToken
 from organizations.functions import create_organization
 from rest_framework import status
@@ -161,6 +163,8 @@ def test_user_with_default_auth_settings_can_use_jwt_but_not_legacy_token():
     org = create_organization(title='Default Settings Org', created_by=user)
     user.active_organization = org
     user.save()
+    # [iam] 定制点：夹具保持历史全权语义（组织管理员 + 已批准），同 create_user_with_token_settings
+    set_member(user, org, role=Role.ADMIN)
 
     # JWT token auth should work (enabled by default)
     refresh = LSAPIToken.for_user(user)

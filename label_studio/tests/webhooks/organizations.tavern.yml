@@ -52,6 +52,11 @@ stages:
     method: POST
   response:
     status_code: 302
+    # [iam] 定制点：邀请注册用户批准为组织管理员，保持夹具历史全权语义
+    verify_response_with:
+      function: tests.utils:approve_signup_membership
+      extra_kwargs:
+        email: test_user@heartextest.com
 
 - type: ref
   id: logout_page
@@ -68,6 +73,11 @@ stages:
     method: POST
   response:
     status_code: 302
+    # [iam] 定制点：邀请注册用户批准为组织管理员，保持夹具历史全权语义
+    verify_response_with:
+      function: tests.utils:approve_signup_membership
+      extra_kwargs:
+        email: test_second_user@heartextest.com
 
 - id: get_my_user # get user_pk to use in soft-delete
   type: ref
