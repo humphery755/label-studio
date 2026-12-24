@@ -623,7 +623,11 @@ def annotator_client(client):
     user.set_password(password)  # set password without hash
     user.save()
     create_business(user)
-    Organization.create_organization(created_by=user, title=user.first_name)
+    org = Organization.create_organization(created_by=user, title=user.first_name)
+    # [iam] 定制点：夹具保持历史全权语义（组织管理员 + 已批准）并确定活动组织
+    set_member(user, org, role=Role.ADMIN)
+    user.active_organization = org
+    user.save(update_fields=['active_organization'])
     if signin(client, email, password).status_code != 302:
         print(f'User {user} failed to login!')
     client.user = user
