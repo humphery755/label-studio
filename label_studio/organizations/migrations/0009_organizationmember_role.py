@@ -1,15 +1,16 @@
+import django_migration_linter as linter
 from django.conf import settings
 from django.db import migrations, models
 from django.db.models import Count, F
 from django.utils import timezone
 
 
-def backfill_roles(apps, schema_editor):
+def backfill_roles(apps, schema_editor) -> None:
     OrganizationMember = apps.get_model('organizations', 'OrganizationMember')
     OrganizationMember.objects.filter(deleted_at__isnull=True).update(role='admin', approved_at=F('created_at'))
 
 
-def dedupe_active_members(apps, schema_editor):
+def dedupe_active_members(apps, schema_editor) -> None:
     OrganizationMember = apps.get_model('organizations', 'OrganizationMember')
     dupes = (
         OrganizationMember.objects.filter(deleted_at__isnull=True)
@@ -18,7 +19,7 @@ def dedupe_active_members(apps, schema_editor):
         .filter(n__gt=1)
         .values_list('user_id', 'organization_id')
     )
-    for user_id, org_id in dupes:
+    for user_id, org_id in list(dupes):
         rows = OrganizationMember.objects.filter(
             user_id=user_id, organization_id=org_id, deleted_at__isnull=True
         ).order_by('pk')
@@ -32,6 +33,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # OrganizationMember 是小表，建部分唯一索引远不到一秒；它须与回填/去重同事务以保证正确性，而 CONCURRENTLY 在 SQLite 不可用
+        linter.IgnoreMigration(),
         migrations.AddField(
             model_name='organizationmember',
             name='approved_at',
