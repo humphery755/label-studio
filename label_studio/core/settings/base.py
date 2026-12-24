@@ -1184,7 +1184,7 @@ FSM_SYNC_PROJECT_STATE = 'fsm.project_transitions.sync_project_state'
 FSM_INFERENCE_FUNCTION = 'fsm.state_inference._get_or_infer_state'
 
 # Projects a user can access in their active organization, as one queryset (LSE adds role/workspace rules)
-ACCESSIBLE_PROJECTS_FUNCTION = 'projects.functions.access.accessible_projects'
+ACCESSIBLE_PROJECTS_FUNCTION = 'iam.access.accessible_projects'  # [iam] 定制点
 FSM_INITIALIZATION_TRANSITION_NAME = 'fsm.utils._get_initialization_transition_name'
 
 # Used for async migrations. In LSE this is set to a real queue name, including here so we

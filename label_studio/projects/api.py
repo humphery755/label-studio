@@ -183,9 +183,10 @@ class ProjectListAPI(generics.ListCreateAPIView):
         fields = self.get_requested_fields(serializer)
         sparse_fields = self.get_sparse_fields()
         filter = serializer.validated_data.get('filter')
-        projects = Project.objects.filter(organization=self.request.user.active_organization).order_by(
-            F('pinned_at').desc(nulls_last=True), '-created_at'
-        )
+        # [iam] 定制点：项目列表按成员分配过滤
+        projects = Project.objects.filter(
+            pk__in=load_func(settings.ACCESSIBLE_PROJECTS_FUNCTION)(self.request.user).values('id')
+        ).order_by(F('pinned_at').desc(nulls_last=True), '-created_at')
         search = serializer.validated_data.get('search')
         if search:
             projects = search_projects(projects, search)
@@ -271,9 +272,10 @@ class ProjectCountsListAPI(generics.ListAPIView):
         serializer.is_valid(raise_exception=True)
         fields = serializer.validated_data.get('include')
         # Same order as ProjectListAPI: paginating an unordered queryset returns unstable pages.
+        # [iam] 定制点：项目列表按成员分配过滤
         projects = (
             Project.objects.with_counts(fields=fields)
-            .filter(organization=self.request.user.active_organization)
+            .filter(pk__in=load_func(settings.ACCESSIBLE_PROJECTS_FUNCTION)(self.request.user).values('id'))
             .order_by(F('pinned_at').desc(nulls_last=True), '-created_at')
         )
 
