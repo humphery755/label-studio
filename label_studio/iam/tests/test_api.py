@@ -376,6 +376,21 @@ class LegacyGapFixTests(APITestCase):
         self.assertEqual(response.status_code, 403, response.content[:300])
         self.assertIsNone(OrganizationMember.objects.get(user=target, organization=self.org).deleted_at)
 
+    def test_member_delete_denied_for_other_org_owner_who_is_org_annotator(self) -> None:
+        # 预存越权根因：父对象校验走 MemberHasOwnerPermission，只要调用方创建过任意组织
+        # （own_organization 为真）且是目标组织的成员，就能在本组织仅为 annotator 时软删他人。
+        target = UserFactory()
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        other_org_owner = UserFactory()
+        OrganizationFactory(created_by=other_org_owner)
+        set_member(other_org_owner, self.org, role=Role.ANNOTATOR)
+        other_org_owner.active_organization = self.org
+        other_org_owner.save(update_fields=['active_organization'])
+        self.client.force_authenticate(user=other_org_owner)
+        response = self.client.delete(f'/api/organizations/{self.org.id}/memberships/{target.id}/')
+        self.assertEqual(response.status_code, 403, response.content[:300])
+        self.assertIsNone(OrganizationMember.objects.get(user=target, organization=self.org).deleted_at)
+
     def test_member_delete_success_for_org_admin(self) -> None:
         # 该端点沿用上游 MemberHasOwnerPermission：仅组织创建者（同时是组织管理员）可移除成员
         target = UserFactory()
