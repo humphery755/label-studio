@@ -130,7 +130,7 @@ logger = logging.getLogger(__name__)
 class UserAPI(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     permission_required = ViewClassPermission(
-        GET=all_permissions.organizations_change,
+        GET=all_permissions.organizations_view,  # [iam] 定制点：普通成员可解析组织用户（Data Manager）
         PUT=all_permissions.organizations_change,
         POST=all_permissions.organizations_change,
         PATCH=all_permissions.organizations_view,

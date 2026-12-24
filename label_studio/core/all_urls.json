@@ -108,6 +108,48 @@
         "decorators": ""
     },
     {
+        "url": "/api/iam/organizations/<int:pk>/switch/",
+        "module": "iam.api.OrganizationSwitchAPI",
+        "name": "iam:org-switch",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/members/",
+        "module": "iam.api.OrganizationMembersAPI",
+        "name": "iam:org-members",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/members/<int:user_pk>/approve/",
+        "module": "iam.api.MemberApproveAPI",
+        "name": "iam:member-approve",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/members/<int:user_pk>/revoke/",
+        "module": "iam.api.MemberRevokeAPI",
+        "name": "iam:member-revoke",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/members/<int:user_pk>/role/",
+        "module": "iam.api.MemberRoleAPI",
+        "name": "iam:member-role",
+        "decorators": ""
+    },
+    {
+        "url": "/api/projects/<int:pk>/iam/members/",
+        "module": "iam.api.ProjectMembersAPI",
+        "name": "iam:project-members",
+        "decorators": ""
+    },
+    {
+        "url": "/api/projects/<int:pk>/iam/members/<int:member_pk>/",
+        "module": "iam.api.ProjectMemberDetailAPI",
+        "name": "iam:project-member-detail",
+        "decorators": ""
+    },
+    {
         "url": "/projects/",
         "module": "projects.views.project_list",
         "name": "projects:project-index",
@@ -1068,6 +1110,12 @@
         "decorators": ""
     },
     {
+        "url": "/data/local-files/",
+        "module": "io_storages.localfiles.views.localfiles_data",
+        "name": "storages:localfiles_data",
+        "decorators": ""
+    },
+    {
         "url": "/api/ml/",
         "module": "ml.api.MLBackendListAPI",
         "name": "ml:api:ml-list",
@@ -1197,12 +1245,6 @@
         "url": "/api/fsm/entities/<str:entity_name>/<int:entity_id>/transition/",
         "module": "fsm.api.FSMEntityTransitionAPI",
         "name": "fsm:fsm-entity-transition",
-        "decorators": ""
-    },
-    {
-        "url": "/data/local-files/",
-        "module": "io_storages.localfiles.views.localfiles_data",
-        "name": "storages:localfiles_data",
         "decorators": ""
     },
     {

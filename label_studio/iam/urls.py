@@ -1,0 +1,36 @@
+"""IAM 管理 API 路由（挂载于 core/urls.py 根 include，路径含 api/iam 与 api/projects/<pk>/iam 前缀）。
+
+遵循本仓库约定：路由以斜杠结尾，无斜杠请求由 CommonMiddlewareAppendSlashWithoutRedirect 透明改写后分发。
+"""
+
+from django.urls import path
+
+from iam import api
+
+app_name = 'iam'
+
+urlpatterns = [
+    path('api/iam/organizations/<int:pk>/switch/', api.OrganizationSwitchAPI.as_view(), name='org-switch'),
+    path('api/iam/organizations/<int:pk>/members/', api.OrganizationMembersAPI.as_view(), name='org-members'),
+    path(
+        'api/iam/organizations/<int:pk>/members/<int:user_pk>/approve/',
+        api.MemberApproveAPI.as_view(),
+        name='member-approve',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/members/<int:user_pk>/revoke/',
+        api.MemberRevokeAPI.as_view(),
+        name='member-revoke',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/members/<int:user_pk>/role/',
+        api.MemberRoleAPI.as_view(),
+        name='member-role',
+    ),
+    path('api/projects/<int:pk>/iam/members/', api.ProjectMembersAPI.as_view(), name='project-members'),
+    path(
+        'api/projects/<int:pk>/iam/members/<int:member_pk>/',
+        api.ProjectMemberDetailAPI.as_view(),
+        name='project-member-detail',
+    ),
+]

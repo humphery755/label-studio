@@ -57,6 +57,7 @@ urlpatterns = [
     ),
     re_path(r'^static/(?P<path>.*)$', serve, kwargs={'document_root': settings.STATIC_ROOT, 'show_indexes': True}),
     re_path(r'^', include('organizations.urls')),
+    re_path(r'^', include('iam.urls')),  # [iam] 定制点
     re_path(r'^', include('projects.urls')),
     re_path(r'^', include('data_import.urls')),
     re_path(r'^', include('data_manager.urls')),

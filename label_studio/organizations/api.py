@@ -33,6 +33,8 @@ from rest_framework.views import APIView
 from tasks.models import Annotation
 from users.models import User
 
+from iam.provisioning import assert_not_last_admin  # [iam] 定制点
+from iam.roles import is_org_admin  # [iam] 定制点
 from label_studio.core.permissions import ViewClassPermission, all_permissions
 from label_studio.core.utils.params import bool_from_request
 
@@ -309,12 +311,18 @@ class OrganizationMemberDetailAPI(GetParentObjectMixin, generics.RetrieveDestroy
 
         user = get_object_or_404(User, pk=user_pk)
         member = get_object_or_404(OrganizationMember, user=user, organization=org)
+        # [iam] 定制点：仅平台超级用户或本组织管理员可移除成员（修复任意成员可软删他人的越权）
+        if not (request.user.is_superuser or is_org_admin(request.user, org.pk)):
+            raise PermissionDenied('只有组织管理员可以移除成员')
         if member.deleted_at is not None:
             raise NotFound('Member not found')
 
         if member.user_id == request.user.id:
             return Response({'detail': 'User cannot soft delete self'}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
 
+        # [iam] 定制点：最后一名管理员保护 + 对象级权限校验
+        assert_not_last_admin(org, member)
+        self.check_object_permissions(request, member)
         return self._delete_member(request, user, member)
 
     def _delete_member(self, request, user, member):
@@ -352,7 +360,12 @@ class OrganizationMemberDetailAPI(GetParentObjectMixin, generics.RetrieveDestroy
 class OrganizationAPI(generics.RetrieveUpdateAPIView):
     parser_classes = (JSONParser, FormParser, MultiPartParser)
     queryset = Organization.objects.all()
-    permission_required = all_permissions.organizations_change
+    # [iam] 定制点：读允许普通成员（修复 Data Manager 组织详情读取），写仍须管理权限
+    permission_required = ViewClassPermission(
+        GET=all_permissions.organizations_view,
+        PATCH=all_permissions.organizations_change,
+        PUT=all_permissions.organizations_change,
+    )
     serializer_class = OrganizationSerializer
 
     redirect_route = 'organizations-dashboard'
