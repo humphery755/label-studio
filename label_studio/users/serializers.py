@@ -193,7 +193,7 @@ class BaseWhoAmIUserSerializer(BaseUserSerializer):
         fields = BaseUserSerializer.Meta.fields + ('permissions',)
 
     def get_permissions(self, user) -> list[str]:
-        return [perm for _, perm in all_permissions]
+        return [perm for _, perm in all_permissions if user.has_perm(perm)]  # [iam] 定制点：permissions 反映用户真实持有权限
 
 
 class UserSimpleSerializer(BaseUserSerializer):
