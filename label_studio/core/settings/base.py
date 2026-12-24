@@ -250,6 +250,7 @@ INSTALLED_APPS = [
     'core',
     'users',
     'organizations',
+    'iam',  # [iam] 定制点
     'data_import',
     'data_export',
     'projects',
@@ -349,6 +350,8 @@ AUTHENTICATION_BACKENDS = [
 USE_USERNAME_FOR_LOGIN = False
 
 DISABLE_SIGNUP_WITHOUT_LINK = get_bool_env('DISABLE_SIGNUP_WITHOUT_LINK', False)
+# [iam] 定制点：IAM 强制层总闸，False 时全部闸门回退上游行为
+IAM_ENFORCEMENT = get_bool_env('IAM_ENFORCEMENT', True)
 # Organization invite links stop working this many days after they are issued or reset; 0 disables expiration
 ORG_INVITE_EXPIRATION_DAYS = int(get_env('ORG_INVITE_EXPIRATION_DAYS', 30))
 
