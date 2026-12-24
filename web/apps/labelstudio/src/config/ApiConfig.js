@@ -16,6 +16,19 @@ export const API_CONFIG = {
     inviteLink: "/invite",
     resetInviteLink: "POST:/invite/reset-token",
 
+    // [iam] 定制点
+    iamOrganizations: "/organizations",
+    iamSwitchOrganization: "POST:/iam/organizations/:pk/switch",
+    iamOrgMembers: "/iam/organizations/:pk/members",
+    iamAddOrgMember: "POST:/iam/organizations/:pk/members",
+    iamMemberApprove: "POST:/iam/organizations/:pk/members/:userPk/approve",
+    iamMemberRevoke: "POST:/iam/organizations/:pk/members/:userPk/revoke",
+    iamMemberRole: "PATCH:/iam/organizations/:pk/members/:userPk/role",
+    iamRemoveMember: "DELETE:/organizations/:pk/memberships/:userPk",
+    iamProjectMembers: "/projects/:pk/iam/members",
+    iamAddProjectMember: "POST:/projects/:pk/iam/members",
+    iamDeleteProjectMember: "DELETE:/projects/:pk/iam/members/:memberPk",
+
     // Project
     projects: "/projects",
     project: "/projects/:pk",
