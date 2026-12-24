@@ -7,6 +7,8 @@ from django import forms
 from django.utils.decorators import method_decorator
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from iam import provisioning  # [iam] 定制点：成员资格 provisioning
+from iam.roles import Role  # [iam] 定制点：成员角色枚举
 from projects.models import ProjectHotkeyPreference
 from rest_framework import generics, viewsets
 from rest_framework.authtoken.models import Token
@@ -177,7 +179,10 @@ class UserAPI(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         instance = serializer.save()
-        self.request.user.active_organization.add_user(instance)
+        # [iam] 定制点：成员经 provision 编排为已批准标注员
+        provisioning.set_membership(
+            instance, self.request.user.active_organization, role=Role.ANNOTATOR, approved=True
+        )
 
     def retrieve(self, request, *args, **kwargs):
         return super(UserAPI, self).retrieve(request, *args, **kwargs)

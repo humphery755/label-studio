@@ -14,6 +14,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render, reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
+from iam import tenancy  # [iam] 定制点：邀请 token 租户解析
 from organizations.forms import OrganizationSignupForm
 from organizations.models import Organization
 from users import forms
@@ -73,15 +74,14 @@ def user_signup(request):
 
     # make a new user
     if request.method == 'POST':
-        organization = Organization.objects.first()
-        token_is_valid = bool(
-            token and organization and token == organization.token and not organization.is_invite_token_expired
-        )
+        # [iam] 定制点：按邀请 token 解析目标组织并校验未过期
+        organization = tenancy.invite_token_organization(token)
+        token_is_valid = organization is not None
         if settings.DISABLE_SIGNUP_WITHOUT_LINK is True:
             if not token_is_valid:
                 raise PermissionDenied()
         else:
-            if token and organization and not token_is_valid:
+            if token and not token_is_valid:
                 raise PermissionDenied()
 
         user_form = forms.UserSignupForm(request.POST)

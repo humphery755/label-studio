@@ -5,8 +5,21 @@ marks:
       - django_live_url
       - configured_project
 stages:
-  - id: signup
-    type: ref
+  # [iam] 定制点：configured_project 提供了 business + annotator 两个组织，
+  # 多组织注册必须经邀请 token 明确加入目标组织，否则按新规则 403。
+  - name: Sign up
+    request:
+      url: "{django_live_url}/user/signup?token={configured_project.organization.token}"
+      data:
+        email: test_suites_user@heartex.com
+        password: StrongPassw0rd
+      method: POST
+    response:
+      verify_response_with:
+        function: tests.utils:approve_signup_membership
+        extra_kwargs:
+          email: test_suites_user@heartex.com
+      status_code: 302
   - name: Get webhook info
     request:
       url: "{django_live_url}/api/webhooks/info/"

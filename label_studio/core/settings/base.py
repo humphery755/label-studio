@@ -817,8 +817,8 @@ IO_STORAGES_IMPORT_LINK_NAMES = [
     'io_storages_redisimportstoragelink',
 ]
 
-CREATE_ORGANIZATION = 'organizations.functions.create_organization'
-SAVE_USER = 'users.functions.save_user'
+CREATE_ORGANIZATION = 'iam.functions.create_organization'  # [iam] 定制点：创建者成员为已批准管理员
+SAVE_USER = 'iam.functions.save_user'  # [iam] 定制点：租户感知注册
 POST_PROCESS_REIMPORT = 'core.utils.common.empty'
 USER_SERIALIZER = 'users.serializers.BaseUserSerializer'
 WHOAMI_USER_SERIALIZER = 'users.serializers.BaseWhoAmIUserSerializer'
