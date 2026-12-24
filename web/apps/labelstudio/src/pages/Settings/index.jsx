@@ -7,20 +7,27 @@ import { LabelingSettings } from "./LabelingSettings";
 import { MachineLearningSettings } from "./MachineLearningSettings/MachineLearningSettings";
 import { PredictionsSettings } from "./PredictionsSettings/PredictionsSettings";
 import { StorageSettings } from "./StorageSettings/StorageSettings";
+// [iam] 定制点：项目成员管理 tab（仅组织管理员可见）与管理员判定
+import { ProjectMembersPage } from "../../iam/ProjectMembers/ProjectMembers";
+import { useIsOrgAdmin } from "../../iam/hooks";
 import "./settings.prefix.css";
 
 export const MenuLayout = ({ children, ...routeProps }) => {
+  // [iam] 定制点：管理类 tab 仅组织管理员可见
+  const isAdmin = useIsOrgAdmin();
+
   return (
     <SidebarMenu
       menuItems={[
         GeneralSettings,
         LabelingSettings,
         AnnotationSettings,
-        MachineLearningSettings,
-        PredictionsSettings,
-        StorageSettings,
-        WebhookPage,
-        DangerZone,
+        isAdmin && MachineLearningSettings,
+        isAdmin && PredictionsSettings,
+        isAdmin && StorageSettings,
+        isAdmin && WebhookPage,
+        isAdmin && DangerZone,
+        isAdmin && ProjectMembersPage,
       ].filter(Boolean)}
       path={routeProps.match.url}
       children={children}
@@ -36,6 +43,8 @@ const pages = {
   StorageSettings,
   WebhookPage,
   DangerZone,
+  // [iam] 定制点：项目成员管理页
+  ProjectMembersPage,
 };
 
 export const SettingsPage = {

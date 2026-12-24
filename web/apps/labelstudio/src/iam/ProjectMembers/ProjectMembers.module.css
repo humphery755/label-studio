@@ -1,0 +1,33 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--p-tight);
+}
+
+.search {
+  position: relative;
+}
+
+.results {
+  position: absolute;
+  z-index: 10;
+  background-color: var(--bg-primary-surface);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-small);
+  list-style: none;
+  margin: 0;
+  padding: var(--p-extra-tight) 0;
+}
+
+.members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.memberRow {
+  display: flex;
+  align-items: center;
+  gap: var(--p-tight);
+  padding-block: var(--p-extra-tight);
+}
