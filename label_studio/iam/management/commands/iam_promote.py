@@ -45,7 +45,7 @@ class Command(BaseCommand):
 
         if options['revoke']:
             set_membership(user, organization, role=Role.ANNOTATOR, approved=False)
-            self.stdout.write(self.style.SUCCESS(f'已撤销 {email} 在组织 {organization.id} 的成员资格'))
+            self.stdout.write(self.style.SUCCESS(f'已撤销用户 {user.pk} 在组织 {organization.id} 的成员资格'))
         else:
             set_membership(user, organization, role=Role.ADMIN, approved=True)
-            self.stdout.write(self.style.SUCCESS(f'已将 {email} 提升为组织 {organization.id} 的管理员'))
+            self.stdout.write(self.style.SUCCESS(f'已将用户 {user.pk} 提升为组织 {organization.id} 的管理员'))
