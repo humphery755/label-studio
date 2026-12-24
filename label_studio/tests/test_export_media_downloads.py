@@ -95,6 +95,11 @@ def member(business_client):
     business_client.organization.add_user(user)
     user.active_organization = business_client.organization
     user.save()
+    # [iam] 定制点：夹具成员保持历史全权语义（已批准）
+    from iam.roles import Role
+    from iam.tests.utils import set_member
+
+    set_member(user, business_client.organization, role=Role.ADMIN)
     return user
 
 

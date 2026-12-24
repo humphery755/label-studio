@@ -1,3 +1,5 @@
+from iam.roles import Role  # [iam] 定制点
+from iam.tests.utils import set_member  # [iam] 定制点
 from organizations.functions import create_organization
 from users.models import User
 
@@ -11,4 +13,6 @@ def create_user_with_token_settings(api_tokens_enabled: bool, legacy_api_tokens_
     org.jwt.save()
     user.active_organization = org
     user.save()
+    # [iam] 定制点：夹具保持历史全权语义（组织管理员 + 已批准）
+    set_member(user, org, role=Role.ADMIN)
     return user

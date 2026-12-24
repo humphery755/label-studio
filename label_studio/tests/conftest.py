@@ -21,6 +21,8 @@ from botocore.exceptions import ClientError
 from django.conf import settings
 from freezegun import freeze_time
 from moto import mock_s3
+from iam.roles import Role  # [iam] 定制点
+from iam.tests.utils import set_member  # [iam] 定制点
 from organizations.models import Organization
 from projects.models import Project
 from tasks.models import Task
@@ -518,6 +520,8 @@ def setup_project(client, project_template, do_auth=True, legacy_api_tokens_enab
     if legacy_api_tokens_enabled:
         org.jwt.legacy_api_tokens_enabled = True
         org.jwt.save()
+    # [iam] 定制点：夹具保持历史全权语义（组织管理员 + 已批准）
+    set_member(user, org, role=Role.ADMIN)
     user.active_organization = org
     user.save()
 
@@ -592,6 +596,10 @@ def business_client(client):
     org = Organization.create_organization(created_by=user, title=user.first_name)
     org.jwt.legacy_api_tokens_enabled = True
     org.jwt.save()
+    # [iam] 定制点：夹具保持历史全权语义（组织管理员 + 已批准）并确定活动组织
+    set_member(user, org, role=Role.ADMIN)
+    user.active_organization = org
+    user.save(update_fields=['active_organization'])
     client.business = business if business else SimpleNamespace(admin=user)
     client.team = None if business else SimpleNamespace(id=1)
     client.admin = user

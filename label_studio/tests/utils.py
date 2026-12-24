@@ -398,6 +398,10 @@ def make_prediction(config, task_id):
 
 
 def make_annotator(config, project, login=False, client=None):
+    from django.utils import timezone
+    from iam.roles import Role, RoleSource  # [iam] 定制点
+    from organizations.models import OrganizationMember
+
     from users.models import User
 
     user = User.objects.create(**config)
@@ -415,6 +419,19 @@ def make_annotator(config, project, login=False, client=None):
         assert signin_status_code == 302, f'Sign-in status code: {signin_status_code}'
 
     project.add_collaborator(user)
+    # [iam] 定制点：legacy 夹具保持历史全权语义（组织管理员 + 已批准）并确定活动组织，不再依赖中间件的首组织兜底
+    OrganizationMember.objects.update_or_create(
+        user=user,
+        organization=project.organization,
+        defaults={
+            'role': Role.ADMIN,
+            'role_source': RoleSource.MANUAL,
+            'approved_at': timezone.now(),
+            'deleted_at': None,
+        },
+    )
+    user.active_organization = project.organization
+    user.save(update_fields=['active_organization'])
     if login:
         client.annotator = user
         return client
@@ -486,6 +503,15 @@ def verify_docs(response):
 
 def empty_list(response):
     assert len(response.json()) == 0, f'Response should be empty, but is {response.json()}'
+
+
+def approve_signup_membership(response, email):
+    """[iam] Tavern signup 阶段钩子：批准刚注册用户的组织管理员成员资格，保持夹具历史全权语义。"""
+    from iam.roles import Role
+    from iam.tests.utils import set_member
+
+    user = User.objects.get(email=email)
+    set_member(user, user.active_organization, role=Role.ADMIN)
 
 
 def save_export_file_path(response):
