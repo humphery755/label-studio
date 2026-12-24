@@ -25,6 +25,9 @@ import { Dropdown } from "@humansignal/ui";
 import { Hamburger } from "../Hamburger/Hamburger";
 import { Menu } from "../Menu/Menu";
 import { VersionNotifier, VersionProvider } from "../VersionNotifier/VersionNotifier";
+// [iam] 定制点：组织管理员判定与组织切换器
+import { useIsOrgAdmin } from "../../iam/hooks";
+import { OrgSwitcherContainer } from "../../iam/OrgSwitcher/OrgSwitcher";
 import "./Menubar.prefix.css";
 import "./MenuContent.prefix.css";
 import "./MenuSidebar.prefix.css";
@@ -66,6 +69,8 @@ export const Menubar = ({ enabled, defaultOpened, defaultPinned, children, onSid
   const menuDropdownRef = useRef();
   const useMenuRef = useRef();
   const { user, isLoading } = useAuth();
+  // [iam] 定制点：组织管理员判定与组织切换器
+  const isOrgAdmin = useIsOrgAdmin();
   const location = useFixedLocation();
 
   const _config = useConfig();
@@ -180,6 +185,9 @@ export const Menubar = ({ enabled, defaultOpened, defaultPinned, children, onSid
 
           <ThemeToggle />
 
+          {/* [iam] 定制点：组织切换器（多组织用户可见） */}
+          <OrgSwitcherContainer />
+
           <Dropdown.Trigger
             ref={useMenuRef}
             align="right"
@@ -256,7 +264,10 @@ export const Menubar = ({ enabled, defaultOpened, defaultPinned, children, onSid
               <Menu>
                 <Menu.Item label="Home" to="/" icon={<IconHome />} data-external exact />
                 <Menu.Item label="Projects" to="/projects" icon={<IconFolder />} data-external exact />
-                <Menu.Item label="Organization" to="/organization" icon={<IconPeople />} data-external exact />
+                {/* [iam] 定制点：Organization 菜单项仅组织管理员可见 */}
+                {isOrgAdmin && (
+                  <Menu.Item label="Organization" to="/organization" icon={<IconPeople />} data-external exact />
+                )}
 
                 <Menu.Spacer />
 
