@@ -47,13 +47,16 @@ def set_membership(
     from django.db import IntegrityError, transaction
     from organizations.models import OrganizationMember
 
-    organization.add_user(user)
+    added = organization.add_user(user)
     member = OrganizationMember.objects.filter(
         user=user, organization=organization, deleted_at__isnull=True
     ).first()
     if member is None:
         member = OrganizationMember.objects.filter(user=user, organization=organization).order_by('pk').first()
     if member is None:
+        # add_user 返回 None 且无任何成员行：只可能是「已关闭身份」被拒（有行时上面的选择必已命中）
+        if added is None:
+            raise ValidationError('该账号已被关闭，无法加入组织')
         try:
             with transaction.atomic():
                 member = OrganizationMember.objects.create(user=user, organization=organization)

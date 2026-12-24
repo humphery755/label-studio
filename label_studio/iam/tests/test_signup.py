@@ -66,6 +66,8 @@ class SignupEnrollmentTests(TestCase):
         response = self._signup()
 
         self.assertEqual(response.status_code, 403)
+        # 组织解析在保存用户之前失败，不得留下无成员资格的孤儿用户
+        self.assertFalse(User.objects.filter(email='signup@example.com').exists())
 
     @override_settings(DISABLE_SIGNUP_WITHOUT_LINK=False)
     def test_invalid_token_returns_403(self) -> None:

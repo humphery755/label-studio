@@ -1,6 +1,7 @@
 """租户解析与成员 provisioning：单元测试。"""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase, override_settings
@@ -75,6 +76,16 @@ class SetMembershipTests(TestCase):
         member = set_member(user, org, role=Role.ANNOTATOR)
         # 不抛异常即证明通过（降级非管理员成员无限制）
         assert_not_last_admin(org, member)
+
+    def test_closed_identity_raises_and_creates_no_row(self) -> None:
+        from organizations.models import OrganizationMember
+
+        user, org = UserFactory(), OrganizationFactory()
+        with patch('organizations.models._workforce_closure_blocked', return_value=True):
+            with self.assertRaises(exceptions.ValidationError) as ctx:
+                set_membership(user, org)
+        self.assertIn('该账号已被关闭', str(ctx.exception))
+        self.assertEqual(OrganizationMember.objects.filter(user=user, organization=org).count(), 0)
 
 
 class InviteTokenOrganizationTests(TestCase):

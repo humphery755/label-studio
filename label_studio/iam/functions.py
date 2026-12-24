@@ -33,11 +33,11 @@ def save_user(request: 'HttpRequest', next_page: str | None, user_form) -> 'Http
     from organizations.models import Organization
     from users.functions import login
 
+    org = resolve_signup_organization(request.GET.get('token'))
     user = user_form.save()
     user.username = user.email.split('@')[0]
     user.save()
 
-    org = resolve_signup_organization(request.GET.get('token'))
     if org is None:
         org = Organization.create_organization(created_by=user, title='Label Studio')
     else:
