@@ -1,0 +1,7 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--p-tight);
+  align-items: center;
+  margin-block-start: var(--p-tight);
+}

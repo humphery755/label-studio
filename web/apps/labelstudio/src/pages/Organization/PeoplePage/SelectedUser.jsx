@@ -3,6 +3,8 @@ import { NavLink } from "react-router-dom";
 import { IconCross } from "@humansignal/icons";
 import { Avatar, Button } from "@humansignal/ui";
 import { cn } from "../../../utils/bem";
+// [iam] 定制点：成员审批/角色/移除操作（仅组织管理员可见）
+import { MembershipActions } from "../../../iam/MembershipActions/MembershipActions";
 import "./SelectedUser.prefix.css";
 
 const UserProjectsLinks = ({ projects }) => {
@@ -22,7 +24,7 @@ const UserProjectsLinks = ({ projects }) => {
   );
 };
 
-export const SelectedUser = ({ user, onClose }) => {
+export const SelectedUser = ({ user, organizationId, member, onClose }) => {
   const fullName = [user.first_name, user.last_name]
     .filter((n) => !!n)
     .join(" ")
@@ -46,6 +48,13 @@ export const SelectedUser = ({ user, onClose }) => {
           <p className={cn("user-info").elem("email").toClassName()}>{user.email}</p>
         </div>
       </div>
+
+      {/* [iam] 定制点：成员管理操作区 */}
+      {member && organizationId != null && (
+        <div className={cn("user-info").elem("section").toClassName()}>
+          <MembershipActions organizationId={organizationId} member={member} />
+        </div>
+      )}
 
       {user.phone && (
         <div className={cn("user-info").elem("section").toClassName()}>

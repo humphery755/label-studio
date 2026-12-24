@@ -1,6 +1,10 @@
 import { Button, ModalWindow } from "@humansignal/ui";
 import { useCallback, useMemo, useState } from "react";
-import { useUpdatePageTitle } from "@humansignal/core";
+import { getApiInstance, useUpdatePageTitle } from "@humansignal/core";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@humansignal/core/providers/AuthProvider";
+// [iam] 定制点：组织管理员判定（门控成员管理数据查询）
+import { useIsOrgAdmin } from "../../../iam/hooks";
 import { HeidiTips } from "../../../components/HeidiTips/HeidiTips";
 import { Space } from "../../../components/Space/Space";
 import { cn } from "../../../utils/bem";
@@ -19,6 +23,20 @@ export const PeoplePage = () => {
   const [invitationOpen, setInvitationOpen] = useState(false);
 
   useUpdatePageTitle("People");
+
+  // [iam] 定制点：拉取 iam 成员管理数据（仅组织管理员），供 SelectedUser 的操作面板使用
+  const { user: currentUser } = useAuth();
+  const isOrgAdmin = useIsOrgAdmin();
+  const organizationId = currentUser?.active_organization;
+  const { data: iamMembers } = useQuery({
+    queryKey: ["iam", "org-members", organizationId],
+    queryFn: () => getApiInstance().invoke("iamOrgMembers", { pk: organizationId }),
+    enabled: isOrgAdmin && organizationId != null,
+  });
+  const selectedMember = useMemo(
+    () => (iamMembers ?? []).find((m) => m.user === selectedUser?.user),
+    [iamMembers, selectedUser],
+  );
 
   const selectUser = useCallback(
     (user) => {
@@ -68,7 +86,13 @@ export const PeoplePage = () => {
         />
 
         {selectedUser ? (
-          <SelectedUser user={selectedUser} onClose={() => selectUser(null)} />
+          // [iam] 定制点：向用户详情面板传入 iam 成员数据与组织 ID
+          <SelectedUser
+            user={selectedUser}
+            organizationId={organizationId}
+            member={selectedMember}
+            onClose={() => selectUser(null)}
+          />
         ) : (
           isFF(FF_LSDV_E_297) && <HeidiTips collection="organizationPage" />
         )}
