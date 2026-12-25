@@ -159,6 +159,7 @@ class NoindexUrlMiddleware:
         r'^/saml/[^/]+/login/?$',
         r'^/saml/[^/]+/logout/?$',
         r'^/saml/[^/]+/xml/?$',
+        r'^/oidc/[^/]+/(login|callback)/?$',  # [iam] 定制点：OIDC 登录与回调不进搜索引擎
     ]
 
     def __init__(self, get_response):

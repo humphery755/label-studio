@@ -264,6 +264,7 @@ INSTALLED_APPS = [
     'ml_model_providers',
     'jwt_auth',
     'session_policy',
+    'mozilla_django_oidc',  # [iam] 定制点：OIDC 工具库（backend 不注册 AUTHENTICATION_BACKENDS）
 ]
 
 MIDDLEWARE = [
@@ -778,6 +779,7 @@ PROJECT_TITLE_MIN_LEN = 3
 PROJECT_TITLE_MAX_LEN = 100
 LOGIN_REDIRECT_URL = '/'
 LOGIN_URL = '/user/login/'
+OIDC_RP_SIGN_ALGO = 'RS256'  # [iam] 定制点：per-org 配置经实例注入，全局只固定签名算法
 
 MIN_GROUND_TRUTH = 10
 DATA_UNDEFINED_NAME = '$undefined$'
