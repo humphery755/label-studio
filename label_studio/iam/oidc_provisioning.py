@@ -7,6 +7,15 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from iam.models import IamIdentityProvider
+    from users.models import User
+
+
+class ProvisioningDenied(Exception):
+    """JIT 拒绝（无 email / 未知用户且 jit 关闭）；reason 供 denied 页分支文案。"""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def resolve_role(idp: 'IamIdentityProvider', claims: dict) -> str:
@@ -21,3 +30,35 @@ def resolve_role(idp: 'IamIdentityProvider', claims: dict) -> str:
         elif str(value) == mapping.claim_value:
             return mapping.role
     return idp.default_role
+
+
+def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[User, bool]':
+    """按 IdP 配置把 userinfo 供给为组织成员，返回 (user, created)。
+
+    复用既有用户（按 email）或 JIT 新建（unusable password）→ set_membership
+    （source=OIDC，已批准）→ 仅当用户无活动组织时设置 active_organization
+    （多组织用户保持其当前选择，防登录后被 no_organization 准入页拦死）。
+    """
+    from iam.provisioning import set_membership
+    from iam.roles import RoleSource
+    from users.models import User
+
+    email = userinfo.get('email')
+    if not email:
+        raise ProvisioningDenied('no_email')
+    user = User.objects.filter(email=email).first()
+    created = False
+    if user is None:
+        if not idp.jit_enabled:
+            raise ProvisioningDenied('jit_disabled')
+        user = User(email=email, username=email)
+        user.set_unusable_password()
+        user.save()
+        created = True
+    set_membership(
+        user, idp.organization, role=resolve_role(idp, userinfo), source=RoleSource.OIDC, approved=True
+    )
+    if user.active_organization_id is None:
+        user.active_organization = idp.organization
+        user.save(update_fields=['active_organization'])
+    return user, created
