@@ -11,7 +11,7 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 BEFORE = [('organizations', '0008_organization_token_expires_at')]
-AFTER = [('organizations', '0009_organizationmember_role')]
+AFTER = [('organizations', '0010_organizationmember_unique_active')]
 
 
 def _migrate_to(targets: list[tuple[str, str]]) -> StateApps:

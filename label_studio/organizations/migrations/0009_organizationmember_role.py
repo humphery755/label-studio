@@ -1,4 +1,3 @@
-import django_migration_linter as linter
 from django.conf import settings
 from django.db import migrations, models
 from django.db.models import Count, F
@@ -33,8 +32,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # OrganizationMember 是小表，建部分唯一索引远不到一秒；它须与回填/去重同事务以保证正确性，而 CONCURRENTLY 在 SQLite 不可用
-        linter.IgnoreMigration(),
         migrations.AddField(
             model_name='organizationmember',
             name='approved_at',
@@ -68,12 +65,6 @@ class Migration(migrations.Migration):
         migrations.RunPython(backfill_roles, migrations.RunPython.noop),
         # 唯一约束只覆盖未删除行，执行前先软删重复的活动行（保留最早的一条）
         migrations.RunPython(dedupe_active_members, migrations.RunPython.noop),
-        migrations.AddConstraint(
-            model_name='organizationmember',
-            constraint=models.UniqueConstraint(
-                fields=('user', 'organization'),
-                condition=models.Q(deleted_at__isnull=True),
-                name='uniq_active_organization_member',
-            ),
-        ),
+        # 唯一约束在 0010 单独迁移：PostgreSQL 拒绝在同事务内（回填/去重 UPDATE 产生的
+        # pending trigger events 未提交时）CREATE UNIQUE INDEX——带数据的升级路径会直接失败
     ]
