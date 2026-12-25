@@ -29,7 +29,8 @@ export const OrgSwitcher = ({ organizations, currentId, onSwitch, isSwitching }:
 export const OrgSwitcherContainer = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const organizations = useAtomValue(iamOrganizationsAtom);
+  // atomWithQuery 经 useAtomValue 返回 UseQueryResult（数据在 .data），必须解开再传给展示组件
+  const organizations = useAtomValue(iamOrganizationsAtom).data;
   const switchOrganization = useSwitchOrganization();
 
   const handleSwitch = async (id: number) => {
