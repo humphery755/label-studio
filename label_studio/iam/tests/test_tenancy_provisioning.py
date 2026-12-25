@@ -6,15 +6,14 @@ from unittest.mock import patch
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase, override_settings
 from django.utils import timezone
-from organizations.tests.factories import OrganizationFactory
-from rest_framework import exceptions
-from rest_framework.test import APITestCase
-from users.tests.factories import UserFactory
-
 from iam.provisioning import assert_not_last_admin, set_membership
 from iam.roles import Role, RoleSource
 from iam.tenancy import invite_token_organization, resolve_signup_organization
 from iam.tests.utils import set_member
+from organizations.tests.factories import OrganizationFactory
+from rest_framework import exceptions
+from rest_framework.test import APITestCase
+from users.tests.factories import UserFactory
 
 
 class SetMembershipTests(TestCase):

@@ -401,7 +401,6 @@ def make_annotator(config, project, login=False, client=None):
     from django.utils import timezone
     from iam.roles import Role, RoleSource  # [iam] 定制点
     from organizations.models import OrganizationMember
-
     from users.models import User
 
     user = User.objects.create(**config)

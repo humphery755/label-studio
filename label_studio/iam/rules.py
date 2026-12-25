@@ -7,7 +7,6 @@
 from typing import TYPE_CHECKING
 
 import rules
-
 from core.permissions import all_permissions, make_perm
 from iam.config import enforcement_enabled
 from iam.roles import is_org_admin

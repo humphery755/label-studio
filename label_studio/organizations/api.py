@@ -11,6 +11,8 @@ from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from iam.provisioning import assert_not_last_admin  # [iam] 定制点
+from iam.roles import is_org_admin  # [iam] 定制点
 from organizations.models import Organization, OrganizationMember
 from organizations.serializers import (
     OrganizationIdSerializer,
@@ -33,8 +35,6 @@ from rest_framework.views import APIView
 from tasks.models import Annotation
 from users.models import User
 
-from iam.provisioning import assert_not_last_admin  # [iam] 定制点
-from iam.roles import is_org_admin  # [iam] 定制点
 from label_studio.core.permissions import ViewClassPermission, all_permissions
 from label_studio.core.utils.params import bool_from_request
 

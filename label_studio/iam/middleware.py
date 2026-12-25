@@ -4,7 +4,6 @@ from collections.abc import Callable
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
-
 from iam.config import enforcement_enabled
 from iam.roles import has_active_membership
 

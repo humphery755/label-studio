@@ -1,10 +1,8 @@
 """项目列表可见性：accessible_projects 的单元、集成与委托测试。"""
 
+from data_manager.functions import accessible_projects as data_manager_accessible_projects
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from rest_framework.test import APITestCase
-
-from data_manager.functions import accessible_projects as data_manager_accessible_projects
 from iam.access import accessible_projects
 from iam.roles import Role
 from iam.tests.utils import set_member
@@ -12,6 +10,7 @@ from organizations.tests.factories import OrganizationFactory
 from projects.functions.access import accessible_projects as upstream_accessible_projects
 from projects.models import ProjectMember
 from projects.tests.factories import ProjectFactory
+from rest_framework.test import APITestCase
 from users.models import User
 from users.tests.factories import UserFactory
 

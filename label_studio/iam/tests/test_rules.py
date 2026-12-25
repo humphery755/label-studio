@@ -1,10 +1,9 @@
 """类级权限规则：管理类权限收紧为活动组织管理员（Spec §7.2 / §8 身份列）。"""
 
-from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase, override_settings
-
 import core.permissions  # noqa: F401  服务器进程由视图 import 触发基线规则注册；测试进程在此显式触发
 from core.permissions import all_permissions
+from django.contrib.auth.models import AnonymousUser
+from django.test import TestCase, override_settings
 from iam import rules as iam_rules
 from iam.roles import Role
 from iam.tests.utils import set_member

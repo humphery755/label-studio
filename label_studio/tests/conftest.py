@@ -20,9 +20,9 @@ import ujson as json
 from botocore.exceptions import ClientError
 from django.conf import settings
 from freezegun import freeze_time
-from moto import mock_s3
 from iam.roles import Role  # [iam] 定制点
 from iam.tests.utils import set_member  # [iam] 定制点
+from moto import mock_s3
 from organizations.models import Organization
 from projects.models import Project
 from tasks.models import Task

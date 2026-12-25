@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from django.shortcuts import redirect
 from django.urls import reverse
-
 from iam.provisioning import set_membership
 from iam.roles import Role, RoleSource
 from iam.tenancy import resolve_signup_organization

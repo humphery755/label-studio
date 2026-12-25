@@ -4,7 +4,6 @@ import time
 
 from django.conf import settings
 from django.test import Client, TestCase, override_settings
-
 from iam.tests.utils import set_member
 from organizations.models import Organization
 from organizations.tests.factories import OrganizationFactory

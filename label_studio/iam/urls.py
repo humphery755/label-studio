@@ -4,7 +4,6 @@
 """
 
 from django.urls import path
-
 from iam import api
 
 app_name = 'iam'

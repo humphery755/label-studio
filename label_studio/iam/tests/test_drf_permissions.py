@@ -1,7 +1,11 @@
 """类级权限激活（permission_required）与 DRF 待批准准入门：单元 + 集成测试。"""
 
+from core.permissions import ViewClassPermission, all_permissions
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.test import TestCase, override_settings
+from iam.drf_permissions import ViewClassPermissionCheck
+from iam.tests.utils import set_member
+from organizations.tests.factories import OrganizationFactory
 from pydantic import BaseModel
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication, TokenAuthentication
 from rest_framework.authtoken.models import Token
@@ -9,11 +13,6 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework.views import APIView
-
-from core.permissions import ViewClassPermission, all_permissions
-from iam.drf_permissions import ViewClassPermissionCheck
-from iam.tests.utils import set_member
-from organizations.tests.factories import OrganizationFactory
 from tests.utils import signin
 from users.tests.factories import UserFactory
 

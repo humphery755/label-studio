@@ -1,7 +1,6 @@
 """对象级权限 mixin：项目成员资格矩阵、标注 own-work 与用户资料权限。"""
 
 from django.test import TestCase, override_settings
-
 from iam.roles import Role
 from iam.tests.utils import set_member
 from organizations.tests.factories import OrganizationFactory
@@ -94,9 +93,7 @@ class AnnotationOwnWorkTests(TestCase):
         ProjectMember.objects.create(user=self.other_annotator, project=self.project, enabled=True)
 
         self.task = TaskFactory(project=self.project)
-        self.own_annotation = AnnotationFactory(
-            task=self.task, project=self.project, completed_by=self.annotator
-        )
+        self.own_annotation = AnnotationFactory(task=self.task, project=self.project, completed_by=self.annotator)
         self.other_annotation = AnnotationFactory(
             task=self.task, project=self.project, completed_by=self.other_annotator
         )

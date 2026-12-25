@@ -4,11 +4,10 @@ from datetime import timedelta
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from iam.roles import Role
 from organizations.models import Organization, OrganizationMember
 from organizations.tests.factories import OrganizationFactory
 from users.models import User
-
-from iam.roles import Role
 
 
 @override_settings(ORG_INVITE_EXPIRATION_DAYS=30)
@@ -17,9 +16,7 @@ class SignupEnrollmentTests(TestCase):
 
     def _signup(self, *, token: str | None = None, email: str = 'signup@example.com') -> object:
         url = f'/user/signup/?token={token}' if token is not None else '/user/signup/'
-        return self.client.post(
-            url, {'email': email, 'password': 'StrongPassw0rd!', 'allow_newsletters': False}
-        )
+        return self.client.post(url, {'email': email, 'password': 'StrongPassw0rd!', 'allow_newsletters': False})
 
     def test_no_org_creates_creator_admin_approved(self) -> None:
         response = self._signup()
