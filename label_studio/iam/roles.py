@@ -28,14 +28,24 @@ class RoleSource(models.TextChoices):
 
 
 def active_membership(user: 'User | AnonymousUser', organization_id: int | None) -> 'OrganizationMember | None':
-    """未删除、已批准的成员资格；未认证用户恒为 None。"""
+    """未删除、已批准的成员资格；未认证用户恒为 None。
+
+    结果缓存在 user 实例上（每个请求的用户实例独立，缓存作用域即请求级）：whoami 的
+    permissions 枚举逐权限走 rules 谓词，同一成员查询会被重复触发数十次（N+1）。
+    """
     from organizations.models import OrganizationMember
 
     if not user.is_authenticated:
         return None
-    return OrganizationMember.objects.filter(
-        user=user, organization_id=organization_id, deleted_at__isnull=True, approved_at__isnull=False
-    ).first()
+    cache = getattr(user, '_iam_membership_cache', None)
+    if cache is None:
+        cache = {}
+        user._iam_membership_cache = cache
+    if organization_id not in cache:
+        cache[organization_id] = OrganizationMember.objects.filter(
+            user=user, organization_id=organization_id, deleted_at__isnull=True, approved_at__isnull=False
+        ).first()
+    return cache[organization_id]
 
 
 def has_active_membership(user: 'User | AnonymousUser', organization_id: int | None) -> bool:

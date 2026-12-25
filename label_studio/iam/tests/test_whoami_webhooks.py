@@ -4,16 +4,17 @@ whoami 的 permissions 必须反映用户真实持有权限；webhooks 视图恢
 permission_required 与待批准准入门对 token 请求生效。
 """
 
-from rest_framework import status
-from rest_framework.authtoken.models import Token
-from rest_framework.test import APITestCase
-
 from core.permissions import all_permissions
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from iam.roles import Role
 from iam.tests.utils import set_member
 from organizations.tests.factories import OrganizationFactory
 from projects.models import ProjectMember
 from projects.tests.factories import ProjectFactory
+from rest_framework import status
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APITestCase
 from users.tests.factories import UserFactory
 
 
@@ -50,6 +51,15 @@ class WhoamiPermissionsTests(APITestCase):
         permissions = set(self._whoami_permissions(self.superuser))
         all_perms = {value for _, value in all_permissions}
         self.assertTrue(all_perms.issubset(permissions))
+
+    def test_whoami_membership_query_count_is_constant(self) -> None:
+        """permissions 枚举不得逐权限查询成员资格（N+1），成员查询次数须与权限数量无关。"""
+        self.client.force_authenticate(user=self.admin)
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get('/api/current-user/whoami')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        member_queries = [q for q in ctx.captured_queries if 'organizations_organizationmember' in q['sql'].lower()]
+        self.assertLessEqual(len(member_queries), 2, msg=f'whoami 成员查询次数 {len(member_queries)} 超出常量上界')
 
 
 class WebhooksPermissionApiTests(APITestCase):
