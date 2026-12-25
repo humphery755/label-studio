@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Label Studio（HumanSignal 开源数据标注平台）：Django 后端 + React 前端 monorepo。
 
+本仓库是 **Label Studio Community Edition 的定制分支**，增加了企业级功能。定制开发遵循下方「代码规约」的社区定制版策略（尽量少改原文件，能新增则新增为主，方便后续社区版升级同步）。
+
 - **后端**：`label_studio/`（Python ≥3.11，CI 跑 3.11–3.14），依赖管理用 **uv**（`uv.lock`，uv ≥0.13.5）
 - **前端**：`web/`（bun + Vite 的类 NX monorepo，React 18 + TypeScript + Tailwind + Biome）
 - 生产构建时前端产物（`web/dist`）打进 pip 包由 Django 托管；开发时通过 Vite HMR 与 Django 联调
@@ -108,6 +110,7 @@ docker compose up       # 完整栈（Nginx + PostgreSQL）
 
 ## 代码规约（项目特有）
 
+- **社区定制版策略**：本仓库是 Label Studio 社区版的定制版本。所有定制功能**尽量少改原文件，能新增则新增为主**（新增模块/文件/扩展点），以减少与上游社区版的 diff，方便后续社区版本升级同步。确需修改原文件时，改动保持最小化并明确标注定制点
 - Python：ruff lint + format（单引号、行长 119、target py311）；新代码必须带类型注解（mypy 在逐步引入）
 - **禁用 lodash**：用 es-toolkit 的 `@humansignal/core` 封装——`@humansignal/core/lib/utils/debounce`、`.../utils/string`（camelCase 等）、`.../utils/lodash-replacements`（throttle/clamp/get/uniqBy 等）；`cloneDeep` 用原生 `structuredClone`
 - UI：优先复用 `@humansignal/ui` 现有组件（`<Button>` 而非 `<button>`）；只用语义 token（`p-tight`、`bg-primary-surface`、`text-body-medium`），禁用数字 token（`p-200`、`bg-grape-600`）与硬编码颜色/间距；每屏仅一个 primary 按钮；空状态用 `EmptyState`；组件文件 kebab-case、同目录放 `.module.css` + `.stories.tsx`；canvas 绘制用 `getTokenColor()`（保证暗色模式一致）
