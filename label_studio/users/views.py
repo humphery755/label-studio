@@ -145,9 +145,15 @@ def user_login(request):
                 request.session.set_expiry(0)
 
             # user is organization member
-            org_pk = Organization.find_by_user(user).pk
-            user.active_organization_id = org_pk
-            user.save(update_fields=['active_organization'])
+            # [iam] 定制点：IAM 下无组织用户是合法状态（no_organization 准入页），
+            # find_by_user 对无成员资格用户抛 ValueError，登录不得因此 500
+            try:
+                org_pk = Organization.find_by_user(user).pk
+            except ValueError:
+                org_pk = None
+            if org_pk is not None:
+                user.active_organization_id = org_pk
+                user.save(update_fields=['active_organization'])
             return redirect(next_page)
 
     if flag_set('fflag_feat_front_lsdv_e_297_increase_oss_to_enterprise_adoption_short'):
