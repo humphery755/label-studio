@@ -9,15 +9,14 @@ from typing import TYPE_CHECKING, Any
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
+from iam.provisioning import assert_not_last_admin, set_membership
+from iam.roles import Role, RoleSource, has_active_membership, is_org_admin
+from iam.serializers import MembershipSerializer, ProjectMemberSerializer
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
-from iam.provisioning import assert_not_last_admin, set_membership
-from iam.roles import Role, RoleSource, has_active_membership, is_org_admin
-from iam.serializers import MembershipSerializer, ProjectMemberSerializer
 
 if TYPE_CHECKING:
     from organizations.models import Organization, OrganizationMember
@@ -131,9 +130,11 @@ class MemberApproveAPI(APIView):
 @extend_schema(tags=['Organizations'])
 class MemberRevokeAPI(APIView):
     def post(self, request: Request, pk: int, user_pk: int) -> Response:
-        _org, member = _get_manageable_member(request, pk, user_pk)
+        org, member = _get_manageable_member(request, pk, user_pk)
         if member.user_id == request.user.pk:
             raise ValidationError('不能撤销自己的批准')
+        # 与降级/删除一致：撤销批准同样受最后一名管理员保护
+        assert_not_last_admin(org, member, '不能撤销组织内最后一名管理员的批准')
         member.approved_at = None
         member.save(update_fields=['approved_at'])
         return Response(MembershipSerializer(member).data)

@@ -8,12 +8,11 @@ from io import StringIO
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
+from iam.roles import Role
+from iam.tests.utils import set_member
 from organizations.models import OrganizationMember
 from organizations.tests.factories import OrganizationFactory
 from users.tests.factories import UserFactory
-
-from iam.roles import Role
-from iam.tests.utils import set_member
 
 
 def run(email: str, **options) -> str:
@@ -79,6 +78,15 @@ class IamPromoteCommandTests(TestCase):
         with self.assertRaises(CommandError) as ctx:
             run('nobody@example.com')
         self.assertIn('nobody@example.com', str(ctx.exception))
+
+    def test_revoke_last_admin_raises_command_error_with_email(self) -> None:
+        """--revoke 最后一名管理员被保护拦截时，命令以 CommandError 回显邮箱而非裸异常。"""
+        org = OrganizationFactory()
+        admin = org.created_by
+        with self.assertRaises(CommandError) as ctx:
+            run(admin.email, revoke=True)
+        self.assertIn(admin.email, str(ctx.exception))
+        self.assertIn('最后一名管理员', str(ctx.exception))
 
     def test_missing_explicit_org_raises_command_error(self) -> None:
         user, _ = UserFactory(), OrganizationFactory()

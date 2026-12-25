@@ -6,17 +6,18 @@
 from typing import TYPE_CHECKING
 
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
-
 from iam.roles import Role, RoleSource
+from rest_framework.exceptions import ValidationError
 
 if TYPE_CHECKING:
     from organizations.models import Organization, OrganizationMember
     from users.models import User
 
 
-def assert_not_last_admin(organization: 'Organization', member: 'OrganizationMember') -> None:
-    """降级保护：member 是组织仅剩的已批准管理员时抛 ValidationError。"""
+def assert_not_last_admin(
+    organization: 'Organization', member: 'OrganizationMember', message: str = '不能降级组织内最后一名管理员'
+) -> None:
+    """最后一名管理员保护：member 是组织仅剩的已批准管理员时抛 ValidationError。"""
     from organizations.models import OrganizationMember
 
     admins = OrganizationMember.objects.filter(
@@ -28,7 +29,7 @@ def assert_not_last_admin(organization: 'Organization', member: 'OrganizationMem
     if not admins.filter(pk=member.pk).exists():
         return
     if admins.count() == 1:
-        raise ValidationError('不能降级组织内最后一名管理员')
+        raise ValidationError(message)
 
 
 def set_membership(
@@ -48,9 +49,7 @@ def set_membership(
     from organizations.models import OrganizationMember
 
     added = organization.add_user(user)
-    member = OrganizationMember.objects.filter(
-        user=user, organization=organization, deleted_at__isnull=True
-    ).first()
+    member = OrganizationMember.objects.filter(user=user, organization=organization, deleted_at__isnull=True).first()
     if member is None:
         member = OrganizationMember.objects.filter(user=user, organization=organization).order_by('pk').first()
     if member is None:

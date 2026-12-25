@@ -1,15 +1,15 @@
 from django.utils import timezone
+
 """管理 API（组织切换、成员审批/角色、项目成员）与成员删除门禁、用户列表权限：集成测试。"""
 
+from iam.roles import Role, RoleSource
+from iam.tests.utils import set_member
 from organizations.models import OrganizationMember
 from organizations.tests.factories import OrganizationFactory
 from projects.models import ProjectMember
 from projects.tests.factories import ProjectFactory
 from rest_framework.test import APITestCase
 from users.tests.factories import UserFactory
-
-from iam.roles import Role, RoleSource
-from iam.tests.utils import set_member
 
 _MEMBER_FIELDS = {'user', 'email', 'first_name', 'last_name', 'role', 'role_source', 'approved_at', 'deleted_at'}
 _PROJECT_MEMBER_FIELDS = {'id', 'user', 'email', 'enabled', 'created_at'}
@@ -62,6 +62,20 @@ class IamApiTests(APITestCase):
         response = self.client.post(f'/api/iam/organizations/{self.org.id}/switch')
 
         self.assertEqual(response.status_code, 403, response.content[:300])
+        switcher.refresh_from_db()
+        self.assertEqual(switcher.active_organization_id, self.other_org.id)
+
+    def test_pending_user_can_switch_back_to_approved_organization(self) -> None:
+        """当前组织待批准的用户可以切回自己已获批准的组织（切换端点对准入门豁免）。"""
+        switcher = UserFactory(active_organization=self.org)
+        set_member(switcher, self.org, role=Role.ANNOTATOR, approved=False)
+        set_member(switcher, self.other_org, role=Role.ANNOTATOR, approved=True)
+
+        self.client.force_authenticate(user=switcher)
+        response = self.client.post(f'/api/iam/organizations/{self.other_org.id}/switch')
+
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(response.json(), {'status': 'ok', 'active_organization': self.other_org.id})
         switcher.refresh_from_db()
         self.assertEqual(switcher.active_organization_id, self.other_org.id)
 
@@ -202,6 +216,25 @@ class IamApiTests(APITestCase):
         self.assertEqual(response.status_code, 400, response.content[:300])
         self.assertIn('不能撤销自己的批准', str(response.content, 'utf-8'))
 
+    def test_revoke_last_admin_by_superuser_400(self) -> None:
+        """超级用户撤销最后一名管理员的批准被保护拦截（与降级/删除保护一致）。"""
+        solo_org = OrganizationFactory()
+        admin = solo_org.created_by
+        self.client.force_authenticate(user=self.superuser)
+        response = self.client.post(f'/api/iam/organizations/{solo_org.id}/members/{admin.id}/revoke')
+        self.assertEqual(response.status_code, 400, response.content[:300])
+        self.assertIn('最后一名管理员', str(response.content, 'utf-8'))
+        member = OrganizationMember.objects.get(user=admin, organization=solo_org)
+        self.assertIsNotNone(member.approved_at)
+
+    def test_revoke_one_of_two_admins_by_superuser_succeeds(self) -> None:
+        """保护只挡最后一名：组织有两名管理员时超级用户可以撤销其一。"""
+        target = self.org.created_by  # self.org 另有 self.admin（共两名管理员）
+        self.client.force_authenticate(user=self.superuser)
+        response = self.client.post(f'/api/iam/organizations/{self.org.id}/members/{target.id}/revoke')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertIsNone(response.json()['approved_at'])
+
     def test_approve_denied_for_other_org_admin(self) -> None:
         self.client.force_authenticate(user=self.other_admin)
         response = self.client.post(f'/api/iam/organizations/{self.org.id}/members/{self.pending.id}/approve')
@@ -222,6 +255,21 @@ class IamApiTests(APITestCase):
         solo_org = OrganizationFactory()
         admin = solo_org.created_by
         self.client.force_authenticate(user=admin)
+        response = self.client.patch(
+            f'/api/iam/organizations/{solo_org.id}/members/{admin.id}/role',
+            {'role': Role.ANNOTATOR},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400, response.content[:300])
+        self.assertIn('不能降级组织内最后一名管理员', str(response.content, 'utf-8'))
+        member = OrganizationMember.objects.get(user=admin, organization=solo_org)
+        self.assertEqual(member.role, Role.ADMIN)
+
+    def test_role_patch_last_admin_demote_by_superuser_400(self) -> None:
+        """超级用户降级最后一名管理员同样被保护拦截。"""
+        solo_org = OrganizationFactory()
+        admin = solo_org.created_by
+        self.client.force_authenticate(user=self.superuser)
         response = self.client.patch(
             f'/api/iam/organizations/{solo_org.id}/members/{admin.id}/role',
             {'role': Role.ANNOTATOR},
@@ -456,8 +504,13 @@ class LegacyGapFixTests(APITestCase):
         target = UserFactory()
         set_member(target, self.org, role=Role.ANNOTATOR)
         active = OrganizationMember.objects.get(user=target, organization=self.org)
-        deleted = OrganizationMember.objects.create(
-            user=target, organization=self.org, role=Role.ANNOTATOR, approved_at=timezone.now(), deleted_at=timezone.now()
+        # 制造软删行并存（唯一约束只作用于未删除行）
+        OrganizationMember.objects.create(
+            user=target,
+            organization=self.org,
+            role=Role.ANNOTATOR,
+            approved_at=timezone.now(),
+            deleted_at=timezone.now(),
         )
         owner = self.org.created_by
         self.client.force_authenticate(user=owner)

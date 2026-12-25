@@ -3,9 +3,9 @@
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-
 from iam.provisioning import set_membership
 from iam.roles import Role
+from rest_framework.exceptions import ValidationError
 
 
 class Command(BaseCommand):
@@ -44,8 +44,15 @@ class Command(BaseCommand):
                 raise CommandError('系统中不存在任何组织')
 
         if options['revoke']:
-            set_membership(user, organization, role=Role.ANNOTATOR, approved=False)
+            try:
+                set_membership(user, organization, role=Role.ANNOTATOR, approved=False)
+            except ValidationError as exc:
+                # 保护性拦截（如最后一名管理员）转为命令错误，回显邮箱便于运维定位
+                raise CommandError(f'无法撤销邮箱为 {email} 的用户：{exc}') from None
             self.stdout.write(self.style.SUCCESS(f'已撤销用户 {user.pk} 在组织 {organization.id} 的成员资格'))
         else:
-            set_membership(user, organization, role=Role.ADMIN, approved=True)
+            try:
+                set_membership(user, organization, role=Role.ADMIN, approved=True)
+            except ValidationError as exc:
+                raise CommandError(f'无法提升邮箱为 {email} 的用户：{exc}') from None
             self.stdout.write(self.style.SUCCESS(f'已将用户 {user.pk} 提升为组织 {organization.id} 的管理员'))
