@@ -55,9 +55,7 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
         user.set_unusable_password()
         user.save()
         created = True
-    set_membership(
-        user, idp.organization, role=resolve_role(idp, userinfo), source=RoleSource.OIDC, approved=True
-    )
+    set_membership(user, idp.organization, role=resolve_role(idp, userinfo), source=RoleSource.OIDC, approved=True)
     if user.active_organization_id is None:
         user.active_organization = idp.organization
         user.save(update_fields=['active_organization'])

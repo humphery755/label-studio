@@ -5,16 +5,13 @@ models.py 是 iam 包内唯一允许顶层 import 模型的模块（Django 惯�
 """
 
 from django.db import models
-
 from iam.roles import Role
 
 
 class IamIdentityProvider(models.Model):
     """组织级企业 IdP 配置：OIDC RP 参数 + SCIM server 令牌。"""
 
-    organization = models.OneToOneField(
-        'organizations.Organization', on_delete=models.CASCADE, related_name='iam_idp'
-    )
+    organization = models.OneToOneField('organizations.Organization', on_delete=models.CASCADE, related_name='iam_idp')
     discovery_url = models.URLField(help_text='IdP 的 .well-known/openid-configuration 地址')
     client_id = models.CharField(max_length=255)
     # PKCE public client 可为空；明文存储为首版取舍（spec §5.1），admin 不回显

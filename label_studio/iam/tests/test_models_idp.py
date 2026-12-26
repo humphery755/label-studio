@@ -2,7 +2,6 @@
 
 from django.db import IntegrityError
 from django.test import TestCase
-
 from iam.models import IamClaimRoleMapping, IamIdentityProvider
 from iam.roles import Role
 from organizations.tests.factories import OrganizationFactory
@@ -24,7 +23,11 @@ class IamIdentityProviderTests(TestCase):
 
     def test_duplicate_claim_mapping_rejected(self) -> None:
         org = OrganizationFactory()
-        idp = IamIdentityProvider.objects.create(organization=org, discovery_url='https://x/.well-known/x', client_id='c')
+        idp = IamIdentityProvider.objects.create(
+            organization=org, discovery_url='https://x/.well-known/x', client_id='c'
+        )
         IamClaimRoleMapping.objects.create(idp=idp, claim_name='groups', claim_value='ls-admins', role=Role.ADMIN)
         with self.assertRaises(IntegrityError):
-            IamClaimRoleMapping.objects.create(idp=idp, claim_name='groups', claim_value='ls-admins', role=Role.ANNOTATOR)
+            IamClaimRoleMapping.objects.create(
+                idp=idp, claim_name='groups', claim_value='ls-admins', role=Role.ANNOTATOR
+            )

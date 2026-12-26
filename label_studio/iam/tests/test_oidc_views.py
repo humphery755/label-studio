@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlparse
 
 from django.test import TestCase
 from django.urls import reverse
-
 from iam.models import IamIdentityProvider
 from organizations.tests.factories import OrganizationFactory
 
@@ -91,7 +90,6 @@ class OidcCallbackTests(TestCase):
 
         state = self._login_and_capture_state(self.org.pk)
         nonce = self.client.session['oidc_states'][state]['nonce']
-        verifier = self.client.session['oidc_states'][state]['code_verifier']
 
         token_info = {'id_token': 'fake-id-token', 'access_token': 'fake-access-token'}
         payload = {'nonce': nonce}

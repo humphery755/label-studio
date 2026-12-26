@@ -2,7 +2,6 @@
 
 from django.test import TestCase
 from django.urls import reverse
-
 from iam.models import IamIdentityProvider
 from organizations.tests.factories import OrganizationFactory
 

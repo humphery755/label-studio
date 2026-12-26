@@ -2,7 +2,6 @@
 
 from django import forms
 from django.contrib import admin
-
 from iam.models import IamClaimRoleMapping, IamIdentityProvider
 
 

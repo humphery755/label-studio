@@ -1,7 +1,6 @@
 """claim→role：命中 admin / 列表成员命中 / 无命中落 default / pk 序优先。"""
 
 from django.test import TestCase
-
 from iam.models import IamClaimRoleMapping, IamIdentityProvider
 from iam.oidc_provisioning import resolve_role
 from iam.roles import Role
@@ -22,15 +21,11 @@ class ResolveRoleTests(TestCase):
         self.assertEqual(resolve_role(self.idp, {'role': 'admin'}), Role.ADMIN)
 
     def test_list_claim_member_match(self):
-        IamClaimRoleMapping.objects.create(
-            idp=self.idp, claim_name='groups', claim_value='ls-admins', role=Role.ADMIN
-        )
+        IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value='ls-admins', role=Role.ADMIN)
         self.assertEqual(resolve_role(self.idp, {'groups': ['devs', 'ls-admins']}), Role.ADMIN)
 
     def test_multiple_matches_take_first_by_pk(self):
-        first = IamClaimRoleMapping.objects.create(
-            idp=self.idp, claim_name='groups', claim_value='a', role=Role.ADMIN
-        )
+        first = IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value='a', role=Role.ADMIN)
         IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value='b', role=Role.ANNOTATOR)
         self.assertEqual(resolve_role(self.idp, {'groups': ['a', 'b']}), first.role)
 
@@ -112,9 +107,8 @@ class ProvisionOidUserTests(TestCase):
         self.assertEqual(user.active_organization_id, other.pk)
 
     def test_admin_claim_maps_to_admin_role(self):
-        from organizations.models import OrganizationMember
-
         from iam.oidc_provisioning import provision_oidc_user
+        from organizations.models import OrganizationMember
 
         IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value='ls-admins', role=Role.ADMIN)
         user, _ = provision_oidc_user(

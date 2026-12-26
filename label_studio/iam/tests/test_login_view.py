@@ -5,7 +5,6 @@ ValueError）；IAM 引入 no_organization 准入分支后，该假设不再成�
 """
 
 from django.test import TestCase
-
 from users.tests.factories import UserFactory
 
 

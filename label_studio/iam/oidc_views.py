@@ -13,10 +13,9 @@ from django.contrib.auth import login
 from django.http import Http404, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.views import View
-
+from iam import oidc_discovery
 from iam.oidc_discovery import DiscoveryError
 from iam.oidc_provisioning import ProvisioningDenied, provision_oidc_user
-from iam import oidc_discovery
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 from mozilla_django_oidc.utils import (
     absolutify,
@@ -28,7 +27,6 @@ from mozilla_django_oidc.views import get_next_url
 
 if TYPE_CHECKING:
     from iam.models import IamIdentityProvider
-    from users.models import User
 
 _DENIED_TEXT = {
     'no_email': 'IdP 未返回邮箱地址，无法登录',
