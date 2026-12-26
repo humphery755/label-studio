@@ -1,0 +1,54 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>无法登录 | Label Studio</title>
+  <link href="{% static 'css/main.css' %}" rel="stylesheet">
+  <style>
+    .iam-pending {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+      background: var(--color-neutral-background);
+      color: var(--color-neutral-content);
+      font-family: var(--font-sans);
+    }
+    .iam-pending__card {
+      max-width: 480px;
+      padding: 32px;
+      border: 1px solid var(--color-neutral-border);
+      border-radius: 8px;
+      background: var(--color-neutral-background-bold);
+      text-align: center;
+    }
+    .iam-pending__title {
+      margin: 0 0 12px;
+      font-size: 22px;
+      color: var(--color-neutral-content);
+    }
+    .iam-pending__detail {
+      margin: 0 0 24px;
+      color: var(--color-neutral-content-subtle);
+    }
+    .iam-pending__logout {
+      color: var(--color-primary-content);
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <div class="iam-pending">
+    <div class="iam-pending__card">
+      <h1 class="iam-pending__title">无法通过企业账号登录</h1>
+      <p class="iam-pending__detail">
+        {% if code == 'no_email' %}企业身份服务未返回邮箱地址，无法完成登录。{% elif code == 'jit_disabled' %}本组织未开放自动注册，请联系管理员添加你的账号。{% else %}无法连接企业身份服务，请稍后重试或联系管理员。{% endif %}
+      </p>
+      <p><a class="iam-pending__logout" href="/user/login/">返回登录</a></p>
+    </div>
+  </div>
+</body>
+</html>

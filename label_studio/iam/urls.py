@@ -4,7 +4,7 @@
 """
 
 from django.urls import path
-from iam import api
+from iam import api, oidc_views
 
 app_name = 'iam'
 
@@ -32,4 +32,7 @@ urlpatterns = [
         api.ProjectMemberDetailAPI.as_view(),
         name='project-member-detail',
     ),
+    # OIDC 组织级登录（Spec §5.2）：发起与回调，回调后即建立会话
+    path('oidc/<int:org_pk>/login/', oidc_views.IamOidcLoginView.as_view(), name='iam-oidc-login'),
+    path('oidc/<int:org_pk>/callback/', oidc_views.IamOidcCallbackView.as_view(), name='iam-oidc-callback'),
 ]

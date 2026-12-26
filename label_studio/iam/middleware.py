@@ -18,6 +18,7 @@ _EXEMPT_PREFIXES = (
     '/version/',
     '/metrics/',
     '/api/iam/',
+    '/oidc/',  # 登录流程端点：未认证用户本就放行，显式豁免防未来中间件语义漂移（Spec §5.2）
 )
 
 _APPROVAL_DETAILS = {
