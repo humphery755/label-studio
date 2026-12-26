@@ -167,3 +167,75 @@ class ScimUserLifecycleTests(ScimUsersBase):
         self.assertIn('最后一名管理员', body['detail'])
         member = OrganizationMember.objects.get(user=admin, organization=self.org)
         self.assertEqual(member.role, Role.ADMIN)
+
+
+class ScimGroupsTests(ScimUsersBase):
+    def setUp(self):
+        super().setUp()
+        from projects.tests.factories import ProjectFactory
+
+        from iam.models import IamScimGroupMapping
+        from iam.tests.utils import set_member
+
+        self.project = ProjectFactory(organization=self.org)
+        self.mapping = IamScimGroupMapping.objects.create(
+            idp=self.idp, scim_group_display='team-a', project=self.project
+        )
+        self.member = UserFactory(email='grp-member@example.com')
+        set_member(self.member, self.org, role=Role.ANNOTATOR)
+        self.outsider = UserFactory(email='grp-outsider@example.com')
+
+    def _groups_url(self):
+        return reverse('iam:scim-groups')
+
+    def test_post_group_enables_project_membership(self):
+        from projects.models import ProjectMember
+
+        response = self._post(self._groups_url(), {'displayName': 'team-a', 'members': [{'value': self.member.pk}]})
+        self.assertEqual(response.status_code, 200, response.content[:200])
+        self.assertTrue(ProjectMember.objects.filter(project=self.project, user=self.member, enabled=True).exists())
+
+    def test_post_unmapped_display_is_ignored_idempotently(self):
+        from projects.models import ProjectMember
+
+        response = self._post(self._groups_url(), {'displayName': 'unmapped-team', 'members': [{'value': self.member.pk}]})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(ProjectMember.objects.filter(project=self.project, user=self.member).exists())
+
+    def test_post_non_member_user_is_skipped(self):
+        from projects.models import ProjectMember
+
+        response = self._post(self._groups_url(), {'displayName': 'team-a', 'members': [{'value': self.outsider.pk}]})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(ProjectMember.objects.filter(project=self.project, user=self.outsider).exists())
+
+    def test_patch_remove_disables_membership(self):
+        from projects.models import ProjectMember
+
+        ProjectMember.objects.create(project=self.project, user=self.member, enabled=True)
+        response = self.client.patch(
+            self._groups_url(),
+            data=json.dumps(
+                {
+                    'displayName': 'team-a',
+                    'Operations': [
+                        {'op': 'remove', 'path': 'members', 'value': [{'value': self.member.pk}]}
+                    ],
+                }
+            ),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 204, response.content[:200])
+        member = ProjectMember.objects.get(project=self.project, user=self.member)
+        self.assertFalse(member.enabled)
+
+    def test_get_group_returns_mapping_state(self):
+        from projects.models import ProjectMember
+
+        ProjectMember.objects.create(project=self.project, user=self.member, enabled=True)
+        response = self._get(reverse('iam:scim-group-detail', kwargs={'display': 'team-a'}))
+        self.assertEqual(response.status_code, 200)
+        body = json.loads(response.content)
+        self.assertEqual(body['displayName'], 'team-a')
+        self.assertEqual(body['members'][0]['value'], str(self.member.pk))
