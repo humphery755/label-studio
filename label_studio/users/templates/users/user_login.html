@@ -19,4 +19,12 @@
     <p><button type="submit" aria-label="Log In" class="lsf-button-ls lsf-button-ls_look_primary">Log in</button></p>
   </form>
 
+  {% if sso_idps %}
+    <hr style="border: none; border-top: 1px solid #e0e0e0; margin: 20px 0;" />
+    <p style="font-size: 13px; color: #757575;">或</p>
+    {% for idp in sso_idps %}
+      <p><a href="/oidc/{{ idp.organization_id }}/login/?next={{ next }}" class="lsf-button-ls lsf-button-ls_look_primary" style="display: block; text-align: center; text-decoration: none; padding: 10px;">使用企业账号登录（{{ idp.organization.title }}）</a></p>
+    {% endfor %}
+  {% endif %}
+
 {% endblock %}

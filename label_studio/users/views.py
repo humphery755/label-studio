@@ -157,9 +157,19 @@ def user_login(request):
             return redirect(next_page)
 
     if flag_set('fflag_feat_front_lsdv_e_297_increase_oss_to_enterprise_adoption_short'):
-        return render(request, 'users/new-ui/user_login.html', {'form': form, 'next': quote(next_page)})
+        # [iam] 定制点：登录页渲染企业 SSO 入口（配置了 IdP 的组织）
+        from iam.models import IamIdentityProvider
 
-    return render(request, 'users/user_login.html', {'form': form, 'next': quote(next_page)})
+        sso_idps = list(IamIdentityProvider.objects.select_related('organization').order_by('pk'))
+        return render(
+            request, 'users/new-ui/user_login.html', {'form': form, 'next': quote(next_page), 'sso_idps': sso_idps}
+        )
+
+    # [iam] 定制点：登录页渲染企业 SSO 入口（配置了 IdP 的组织）
+    from iam.models import IamIdentityProvider
+
+    sso_idps = list(IamIdentityProvider.objects.select_related('organization').order_by('pk'))
+    return render(request, 'users/user_login.html', {'form': form, 'next': quote(next_page), 'sso_idps': sso_idps})
 
 
 @login_required

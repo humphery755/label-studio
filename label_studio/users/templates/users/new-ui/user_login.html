@@ -38,6 +38,14 @@
       </div>
       <button type="submit" aria-label="Log In" class="login-button">Log in</button>
     </form>
+    {% if sso_idps %}
+      <div class="text-wrapper">
+        <p class="">或</p>
+        {% for idp in sso_idps %}
+          <p><a href="/oidc/{{ idp.organization_id }}/login/?next={{ next }}" class="login-button" style="display: block; text-align: center; text-decoration: none; padding: 10px;">使用企业账号登录（{{ idp.organization.title }}）</a></p>
+        {% endfor %}
+      </div>
+    {% endif %}
   </div>
   {% if not settings.DISABLE_SIGNUP_WITHOUT_LINK %}
   <div class="text-wrapper">
