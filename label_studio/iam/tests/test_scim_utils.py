@@ -1,7 +1,6 @@
 """SCIM 鉴权与 RFC 7644 错误形状。"""
 
 from django.test import TestCase
-
 from iam.models import IamIdentityProvider
 from iam.scim_utils import scim_bearer_auth, scim_error
 from organizations.tests.factories import OrganizationFactory

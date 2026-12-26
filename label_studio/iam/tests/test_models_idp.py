@@ -65,7 +65,6 @@ class IamScimGroupMappingTests(TestCase):
 
     def test_same_display_across_idps_allowed(self):
         from iam.models import IamScimGroupMapping
-
         from projects.tests.factories import ProjectFactory
 
         IamScimGroupMapping.objects.create(idp=self.idp, **self.mapping_kwargs)

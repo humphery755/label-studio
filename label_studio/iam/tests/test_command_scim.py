@@ -5,7 +5,6 @@ from io import StringIO
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-
 from iam.models import IamIdentityProvider
 from organizations.tests.factories import OrganizationFactory
 from users.tests.factories import UserFactory

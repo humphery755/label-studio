@@ -10,10 +10,9 @@ from urllib.parse import unquote
 
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
-from django.utils.decorators import method_decorator
-
 from iam.oidc_provisioning import ProvisioningDenied, provision_scim_user
 from iam.scim_utils import read_json_body, scim_bearer_auth, scim_error
 
@@ -133,7 +132,7 @@ class ScimUsersView(View):
             from iam.models import IamScimUserExternalId
 
             row = IamScimUserExternalId.objects.filter(idp=idp, external_id=value).select_related('user').first()
-            user = row.user if row else ( _load_user(int(value)) if value.isdigit() else None )
+            user = row.user if row else (_load_user(int(value)) if value.isdigit() else None)
         if user is None:
             return JsonResponse(
                 {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': 0, 'startIndex': 1, 'Resources': []}

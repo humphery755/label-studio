@@ -7,7 +7,6 @@ import json
 
 from django.test import TestCase
 from django.urls import reverse
-
 from iam.models import IamIdentityProvider
 from iam.roles import Role
 from organizations.models import OrganizationMember
@@ -135,7 +134,6 @@ class ScimUserLifecycleTests(ScimUsersBase):
         self.assertEqual(json.loads(response.content)['status'], '404')
 
     def test_patch_active_false_soft_deletes_membership(self):
-        from django.utils import timezone
         from iam.tests.utils import set_member
 
         target = UserFactory(email='gone@example.com')
@@ -172,10 +170,9 @@ class ScimUserLifecycleTests(ScimUsersBase):
 class ScimGroupsTests(ScimUsersBase):
     def setUp(self):
         super().setUp()
-        from projects.tests.factories import ProjectFactory
-
         from iam.models import IamScimGroupMapping
         from iam.tests.utils import set_member
+        from projects.tests.factories import ProjectFactory
 
         self.project = ProjectFactory(organization=self.org)
         self.mapping = IamScimGroupMapping.objects.create(
@@ -198,7 +195,9 @@ class ScimGroupsTests(ScimUsersBase):
     def test_post_unmapped_display_is_ignored_idempotently(self):
         from projects.models import ProjectMember
 
-        response = self._post(self._groups_url(), {'displayName': 'unmapped-team', 'members': [{'value': self.member.pk}]})
+        response = self._post(
+            self._groups_url(), {'displayName': 'unmapped-team', 'members': [{'value': self.member.pk}]}
+        )
         self.assertEqual(response.status_code, 200)
         self.assertFalse(ProjectMember.objects.filter(project=self.project, user=self.member).exists())
 
@@ -218,9 +217,7 @@ class ScimGroupsTests(ScimUsersBase):
             data=json.dumps(
                 {
                     'displayName': 'team-a',
-                    'Operations': [
-                        {'op': 'remove', 'path': 'members', 'value': [{'value': self.member.pk}]}
-                    ],
+                    'Operations': [{'op': 'remove', 'path': 'members', 'value': [{'value': self.member.pk}]}],
                 }
             ),
             content_type='application/scim+json',

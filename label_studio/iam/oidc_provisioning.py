@@ -92,7 +92,5 @@ def provision_scim_user(payload: dict, idp: 'IamIdentityProvider') -> 'tuple[Use
     if external_id:
         from iam.models import IamScimUserExternalId
 
-        IamScimUserExternalId.objects.update_or_create(
-            idp=idp, user=user, defaults={'external_id': str(external_id)}
-        )
+        IamScimUserExternalId.objects.update_or_create(idp=idp, user=user, defaults={'external_id': str(external_id)})
     return user, created, external_id
