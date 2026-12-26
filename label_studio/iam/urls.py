@@ -32,6 +32,24 @@ urlpatterns = [
         api.ProjectMemberDetailAPI.as_view(),
         name='project-member-detail',
     ),
+    # IdP 管理 API（M3 管理界面后端）
+    path('api/iam/organizations/<int:pk>/idp/', api.OrganizationIdpAPI.as_view(), name='idp-detail'),
+    path('api/iam/organizations/<int:pk>/idp/claims/', api.IdpClaimMappingsAPI.as_view(), name='idp-claims'),
+    path(
+        'api/iam/organizations/<int:pk>/idp/claims/<int:row_id>/',
+        api.IdpClaimMappingDetailAPI.as_view(),
+        name='idp-claim-detail',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/idp/groups/',
+        api.IdpGroupMappingsAPI.as_view(),
+        name='idp-group-mappings',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/idp/groups/<int:row_id>/',
+        api.IdpGroupMappingDetailAPI.as_view(),
+        name='idp-group-mapping-detail',
+    ),
     # OIDC 组织级登录（Spec §5.2）：发起与回调，回调后即建立会话
     path('oidc/<int:org_pk>/login/', oidc_views.IamOidcLoginView.as_view(), name='iam-oidc-login'),
     path('oidc/<int:org_pk>/callback/', oidc_views.IamOidcCallbackView.as_view(), name='iam-oidc-callback'),

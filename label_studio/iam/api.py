@@ -192,3 +192,157 @@ class ProjectMemberDetailAPI(APIView):
         member.enabled = False
         member.save(update_fields=['enabled'])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _idp_payload(idp) -> dict:
+    """管理界面输出形状：不含 client_secret / scim_token（只写不读）。"""
+    return {
+        'id': idp.pk,
+        'discovery_url': idp.discovery_url,
+        'client_id': idp.client_id,
+        'scopes': idp.scopes,
+        'use_pkce': idp.use_pkce,
+        'default_role': idp.default_role,
+        'jit_enabled': idp.jit_enabled,
+        'has_secret': bool(idp.client_secret),
+        'scim_enabled': bool(idp.scim_token),
+    }
+
+
+@extend_schema(tags=['Organizations'])
+class OrganizationIdpAPI(APIView):
+    """组织 IdP 配置的读取与保存（管理员）；密钥只写不读。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamIdentityProvider
+
+        idp = IamIdentityProvider.objects.filter(organization_id=pk).first()
+        if idp is None:
+            # DRF Response(None) 渲染为空体；显式 JSON null 保持前端可解析
+            from django.http import JsonResponse
+
+            return JsonResponse(None, safe=False)
+        return Response(_idp_payload(idp))
+
+    def put(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamIdentityProvider
+        from organizations.models import Organization
+
+        org = get_object_or_404(Organization, pk=pk)
+        data = request.data
+        idp = IamIdentityProvider.objects.filter(organization=org).first()
+        kwargs = {
+            'discovery_url': data.get('discovery_url'),
+            'client_id': data.get('client_id'),
+            'scopes': data.get('scopes') or 'openid profile email',
+            'use_pkce': data.get('use_pkce', True),
+            'default_role': data.get('default_role') or Role.ANNOTATOR,
+            'jit_enabled': data.get('jit_enabled', True),
+        }
+        if not kwargs['discovery_url'] or not kwargs['client_id']:
+            raise ValidationError({'detail': 'discovery_url 与 client_id 必填'})
+        # 密钥只写不读：留空表示保持不变
+        if data.get('client_secret'):
+            kwargs['client_secret'] = data['client_secret']
+        if data.get('scim_token'):
+            kwargs['scim_token'] = data['scim_token']
+        if idp is None:
+            idp = IamIdentityProvider.objects.create(organization=org, **kwargs)
+        else:
+            for key, value in kwargs.items():
+                setattr(idp, key, value)
+            idp.save()
+        return Response(_idp_payload(idp))
+
+
+@extend_schema(tags=['Organizations'])
+class IdpClaimMappingsAPI(APIView):
+    """claim→role 映射的列表与新增（管理员）。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamClaimRoleMapping, IamIdentityProvider
+
+        rows = IamClaimRoleMapping.objects.filter(idp__organization_id=pk).order_by('pk')
+        return Response(
+            [
+                {'id': row.pk, 'claim_name': row.claim_name, 'claim_value': row.claim_value, 'role': row.role}
+                for row in rows
+            ]
+        )
+
+    def post(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamClaimRoleMapping, IamIdentityProvider
+
+        idp = get_object_or_404(IamIdentityProvider, organization_id=pk)
+        data = request.data
+        if not data.get('claim_name') or not data.get('claim_value'):
+            raise ValidationError({'detail': 'claim_name 与 claim_value 必填'})
+        row = IamClaimRoleMapping.objects.create(
+            idp=idp,
+            claim_name=data['claim_name'],
+            claim_value=data['claim_value'],
+            role=data.get('role') or Role.ANNOTATOR,
+        )
+        return Response(
+            {'id': row.pk, 'claim_name': row.claim_name, 'claim_value': row.claim_value, 'role': row.role},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=['Organizations'])
+class IdpClaimMappingDetailAPI(APIView):
+    def delete(self, request: Request, pk: int, row_id: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamClaimRoleMapping
+
+        row = get_object_or_404(IamClaimRoleMapping, pk=row_id, idp__organization_id=pk)
+        row.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=['Organizations'])
+class IdpGroupMappingsAPI(APIView):
+    """SCIM 组→项目映射的列表与新增（管理员）。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamScimGroupMapping
+
+        rows = IamScimGroupMapping.objects.filter(idp__organization_id=pk).select_related('project').order_by('pk')
+        return Response(
+            [
+                {'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id}
+                for row in rows
+            ]
+        )
+
+    def post(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamIdentityProvider, IamScimGroupMapping
+
+        idp = get_object_or_404(IamIdentityProvider, organization_id=pk)
+        data = request.data
+        if not data.get('scim_group_display') or not data.get('project'):
+            raise ValidationError({'detail': 'scim_group_display 与 project 必填'})
+        row = IamScimGroupMapping.objects.create(
+            idp=idp, scim_group_display=data['scim_group_display'], project_id=data['project']
+        )
+        return Response(
+            {'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=['Organizations'])
+class IdpGroupMappingDetailAPI(APIView):
+    def delete(self, request: Request, pk: int, row_id: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamScimGroupMapping
+
+        row = get_object_or_404(IamScimGroupMapping, pk=row_id, idp__organization_id=pk)
+        row.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
