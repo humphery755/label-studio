@@ -46,7 +46,9 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
     email = userinfo.get('email')
     if not email:
         raise ProvisioningDenied('no_email')
-    user = User.objects.filter(email=email).first()
+    # iexact：IdP 返回的大小写变体必须复用既有账号（上游 filter_users_by_claims 同款语义），
+    # 否则 Jane.Doe@x.com 会绕过 jane.doe@x.com 生成影子账号
+    user = User.objects.filter(email__iexact=email).first()
     created = False
     if user is None:
         if not idp.jit_enabled:

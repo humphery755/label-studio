@@ -24,15 +24,10 @@ from mozilla_django_oidc.utils import (
     generate_code_challenge,
 )
 from mozilla_django_oidc.views import get_next_url
+from rest_framework.exceptions import ValidationError
 
 if TYPE_CHECKING:
     from iam.models import IamIdentityProvider
-
-_DENIED_TEXT = {
-    'no_email': 'IdP 未返回邮箱地址，无法登录',
-    'jit_disabled': '本组织未开放自动注册，请联系管理员添加你的账号',
-    'discovery_failed': '无法连接企业身份服务，请稍后重试或联系管理员',
-}
 
 
 def _load_idp(org_pk: int) -> 'IamIdentityProvider':
@@ -116,7 +111,10 @@ class IamOidcLoginView(View):
             params['code_challenge'] = generate_code_challenge(code_verifier, 'S256')
             params['code_challenge_method'] = 'S256'
 
-        add_state_and_verifier_and_nonce_to_session(request, state, params, code_verifier)
+        # 库的 state 工具断言 code_challenge 与 code_verifier 必须同现同隐
+        add_state_and_verifier_and_nonce_to_session(request, state, params, code_verifier if idp.use_pkce else None)
+        # SSO 深链：next 随 state 存 session（IdP 回跳不会再带它）
+        request.session['oidc_states'][state]['next'] = get_next_url(request, 'next') or '/projects/'
         return HttpResponseRedirect(f'{endpoints["authorization_endpoint"]}?{urlencode(params)}')
 
 
@@ -144,7 +142,9 @@ class IamOidcCallbackView(View):
 
         nonce = entry.get('nonce')
         code_verifier = entry.get('code_verifier')
+        next_url = entry.get('next') or '/projects/'
         del request.session['oidc_states'][state]
+        request.session.save()
 
         backend = _backend_for(idp, endpoints)
         token_payload = {
@@ -167,7 +167,9 @@ class IamOidcCallbackView(View):
             user, _created = provision_oidc_user(userinfo, idp)
         except ProvisioningDenied as exc:
             return render(request, 'iam/oidc_denied.html', {'code': exc.reason}, status=403)
+        except ValidationError:
+            # set_membership 的保护性拒绝（如最后一名管理员被降级）：登录被拒而非 500
+            return render(request, 'iam/oidc_denied.html', {'code': 'provisioning_blocked'}, status=403)
 
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-        next_url = get_next_url(request, 'next') or '/projects/'
         return HttpResponseRedirect(next_url)

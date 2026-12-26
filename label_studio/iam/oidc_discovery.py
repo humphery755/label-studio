@@ -33,7 +33,12 @@ def get_endpoints(idp: 'IamIdentityProvider', force: bool = False) -> dict:
         raise DiscoveryError(f'无法访问 discovery 地址: {exc}') from exc
     if response.status_code != 200:
         raise DiscoveryError(f'discovery 响应非 200: {response.status_code}')
-    document = response.json()
+    try:
+        document = response.json()
+        if not isinstance(document, dict):
+            raise ValueError(f'discovery 文档应为 JSON 对象，得到 {type(document).__name__}')
+    except (ValueError, AttributeError) as exc:
+        raise DiscoveryError(f'discovery 文档解析失败: {exc}') from exc
     missing = [key for key in _REQUIRED_KEYS if not document.get(key)]
     if missing:
         raise DiscoveryError(f'discovery 文档缺少必需键: {", ".join(missing)}')
