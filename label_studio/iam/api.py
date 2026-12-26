@@ -233,11 +233,12 @@ class OrganizationIdpAPI(APIView):
         org = get_object_or_404(Organization, pk=pk)
         data = request.data
         idp = IamIdentityProvider.objects.filter(organization=org).first()
+        # UI 表单只管理这五个字段：scopes/use_pkce 省略时保留既有值（防静默重置）
         kwargs = {
             'discovery_url': data.get('discovery_url'),
             'client_id': data.get('client_id'),
-            'scopes': data.get('scopes') or 'openid profile email',
-            'use_pkce': data.get('use_pkce', True),
+            'scopes': data.get('scopes') or (idp.scopes if idp else 'openid profile email'),
+            'use_pkce': data.get('use_pkce', idp.use_pkce if idp else True),
             'default_role': data.get('default_role') or Role.ANNOTATOR,
             'jit_enabled': data.get('jit_enabled', True),
         }
@@ -325,8 +326,14 @@ class IdpGroupMappingsAPI(APIView):
         data = request.data
         if not data.get('scim_group_display') or not data.get('project'):
             raise ValidationError({'detail': 'scim_group_display 与 project 必填'})
+        from projects.models import Project
+
+        project = Project.objects.filter(pk=data['project']).first()
+        # 跨租户完整性：映射目标必须属于当前组织，防 A 组织操纵 B 项目成员
+        if project is None or project.organization_id != pk:
+            raise ValidationError({'detail': '项目不存在或不属于当前组织'})
         row = IamScimGroupMapping.objects.create(
-            idp=idp, scim_group_display=data['scim_group_display'], project_id=data['project']
+            idp=idp, scim_group_display=data['scim_group_display'], project=project
         )
         return Response(
             {'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id},

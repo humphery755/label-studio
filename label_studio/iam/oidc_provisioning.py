@@ -85,7 +85,21 @@ def provision_scim_user(payload: dict, idp: 'IamIdentityProvider') -> 'tuple[Use
         user.set_unusable_password()
         user.save()
         created = True
-    set_membership(user, idp.organization, role=idp.default_role, source=RoleSource.SCIM, approved=True)
+    # 既有成员行保持原角色与 role_source：重复供给（IdP 重试/每日同步）不得降级管理员
+    from organizations.models import OrganizationMember
+
+    existing = OrganizationMember.objects.filter(user=user, organization=idp.organization).order_by('pk')
+    member = existing.filter(deleted_at__isnull=True).first() or existing.first()
+    if member is not None and member.role:
+        role = member.role
+    else:
+        role = idp.default_role
+    source = (
+        member.role_source
+        if (member is not None and member.role_source in ('oidc', 'scim', 'saml'))
+        else RoleSource.SCIM
+    )
+    set_membership(user, idp.organization, role=role, source=source, approved=True)
     if user.active_organization_id is None:
         user.active_organization = idp.organization
         user.save(update_fields=['active_organization'])

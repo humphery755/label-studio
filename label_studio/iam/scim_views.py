@@ -9,12 +9,12 @@ import re
 from urllib.parse import unquote
 
 from django.http import HttpResponse, JsonResponse
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 from iam.oidc_provisioning import ProvisioningDenied, provision_scim_user
 from iam.scim_utils import read_json_body, scim_bearer_auth, scim_error
+from rest_framework.exceptions import ValidationError
 
 _USER_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:User'
 _LIST_RESPONSE_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:ListResponse'
@@ -73,9 +73,10 @@ def _deactivate(user, idp):
         assert_not_last_admin(idp.organization, member)
     except ValidationError:
         return scim_error(400, '不能停用组织内最后一名管理员')
+    # 走上游 canonical soft_delete：连带 task_lock 清理与 active_organization 重指（FIT-3313）
+    member.soft_delete()
     member.approved_at = None
-    member.deleted_at = timezone.now()
-    member.save(update_fields=['approved_at', 'deleted_at'])
+    member.save(update_fields=['approved_at'])
     return None
 
 
@@ -113,6 +114,9 @@ class ScimUsersView(View):
             user, created, external_id = provision_scim_user(read_json_body(request), idp)
         except ProvisioningDenied:
             return scim_error(400, '缺少必需字段 userName（邮箱）')
+        except ValidationError as exc:
+            detail = str(exc).strip('[]\'"') or '操作被安全保护拦截'
+            return scim_error(400, f'不能变更组织内最后一名管理员（{detail}）')
         response = JsonResponse(_user_resource(user, idp, external_id), json_dumps_params={'ensure_ascii': False})
         response.status_code = 201 if created else 200
         return response
@@ -205,9 +209,12 @@ class ScimUserDetailView(View):
 
 
 def _extract_active(payload: dict):
-    """PatchOp 里唯一支持的语义：replace value.active（整体替换）。"""
+    """PatchOp 里唯一支持的语义：replace active（整体替换）。
+
+    RFC 7644 §3.5.2 的 op 大小写不敏感——Entra 实际发送 "Replace"。
+    """
     for op in payload.get('Operations') or []:
-        if not isinstance(op, dict) or op.get('op') != 'replace':
+        if not isinstance(op, dict) or str(op.get('op') or '').lower() != 'replace':
             continue
         value = op.get('value')
         if isinstance(value, dict) and 'active' in value:
@@ -287,16 +294,18 @@ class ScimGroupsView(View):
 
     @staticmethod
     def _parse_operations(payload) -> tuple[list[str], list[str]]:
+        # RFC 7644 op 大小写不敏感（Entra 发送 "Add"/"Remove"）
         add, remove = [], []
         for op in payload.get('Operations') or []:
             if not isinstance(op, dict):
                 continue
             path = (op.get('path') or '').strip()
-            if path == 'members' and op.get('op') == 'remove':
+            operation = str(op.get('op') or '').lower()
+            if path == 'members' and operation == 'remove':
                 for item in op.get('value') or []:
                     if isinstance(item, dict) and item.get('value'):
                         remove.append(str(item['value']))
-            elif op.get('op') == 'add' and path == 'members':
+            elif operation == 'add' and path == 'members':
                 for item in op.get('value') or []:
                     if isinstance(item, dict) and item.get('value'):
                         add.append(str(item['value']))
