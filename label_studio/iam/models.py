@@ -43,3 +43,17 @@ class IamClaimRoleMapping(models.Model):
 
     def __str__(self) -> str:
         return f'{self.claim_name}={self.claim_value} → {self.role}'
+
+
+class IamScimGroupMapping(models.Model):
+    """SCIM Group → 本组织项目成员映射（Spec §5.3）。"""
+
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='group_mappings')
+    scim_group_display = models.CharField(max_length=255, help_text='SCIM Group displayName')
+    project = models.ForeignKey('projects.Project', on_delete=models.CASCADE, related_name='scim_group_links')
+
+    class Meta:
+        unique_together = ('idp', 'scim_group_display')
+
+    def __str__(self) -> str:
+        return f'{self.scim_group_display} → project#{self.project_id}'
