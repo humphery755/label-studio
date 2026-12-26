@@ -4,6 +4,7 @@ models.py 是 iam 包内唯一允许顶层 import 模型的模块（Django 惯�
 其余 iam 模块的模型 import 仍一律写在函数体内。
 """
 
+from django.conf import settings
 from django.db import models
 from iam.roles import Role
 
@@ -57,3 +58,17 @@ class IamScimGroupMapping(models.Model):
 
     def __str__(self) -> str:
         return f'{self.scim_group_display} → project#{self.project_id}'
+
+
+class IamScimUserExternalId(models.Model):
+    """SCIM externalId ↔ 平台用户的映射（每 IdP 独立；IdP 侧标识寻址用）。"""
+
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='scim_external_ids')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='scim_external_ids')
+    external_id = models.CharField(max_length=255)
+
+    class Meta:
+        unique_together = (('idp', 'external_id'), ('idp', 'user'))
+
+    def __str__(self) -> str:
+        return f'{self.external_id} → user#{self.user_id}'

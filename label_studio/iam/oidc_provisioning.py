@@ -62,3 +62,37 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
         user.active_organization = idp.organization
         user.save(update_fields=['active_organization'])
     return user, created
+
+
+def provision_scim_user(payload: dict, idp: 'IamIdentityProvider') -> 'tuple[User, bool, str | None]':
+    """SCIM POST /Users 的供给：返回 (user, created, external_id)。
+
+    与 OIDC JIT 同语义（email 必填、iexact 复用、source=SCIM、已批准、
+    active_organization 兜底），但角色恒为 IdP default_role（SCIM payload 无 claim）。
+    """
+    from iam.provisioning import set_membership
+    from iam.roles import RoleSource
+    from users.models import User
+
+    email = payload.get('userName')
+    if not email:
+        raise ProvisioningDenied('no_email')
+    external_id = payload.get('externalId')
+    user = User.objects.filter(email__iexact=email).first()
+    created = False
+    if user is None:
+        user = User(email=email, username=email)
+        user.set_unusable_password()
+        user.save()
+        created = True
+    set_membership(user, idp.organization, role=idp.default_role, source=RoleSource.SCIM, approved=True)
+    if user.active_organization_id is None:
+        user.active_organization = idp.organization
+        user.save(update_fields=['active_organization'])
+    if external_id:
+        from iam.models import IamScimUserExternalId
+
+        IamScimUserExternalId.objects.update_or_create(
+            idp=idp, user=user, defaults={'external_id': str(external_id)}
+        )
+    return user, created, external_id

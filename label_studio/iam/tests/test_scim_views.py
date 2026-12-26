@@ -1,0 +1,169 @@
+"""SCIM Users 端点：Bearer 鉴权、幂等 POST、filter 子集、软删与保护（Spec §5.3）。
+
+协议层外呼为零（无 token 交换），全部真实落地逻辑。
+"""
+
+import json
+
+from django.test import TestCase
+from django.urls import reverse
+
+from iam.models import IamIdentityProvider
+from iam.roles import Role
+from organizations.models import OrganizationMember
+from organizations.tests.factories import OrganizationFactory
+from users.tests.factories import UserFactory
+
+TOKEN = 'scim-token-abc123'
+
+
+class ScimUsersBase(TestCase):
+    def setUp(self):
+        self.org = OrganizationFactory()
+        self.idp = IamIdentityProvider.objects.create(
+            organization=self.org,
+            discovery_url='https://idp.example.com/w',
+            client_id='c',
+            scim_token=TOKEN,
+        )
+
+    def _post(self, path, data, token=TOKEN):
+        return self.client.post(
+            path, data=json.dumps(data), content_type='application/scim+json', HTTP_AUTHORIZATION=f'Bearer {token}'
+        )
+
+    def _get(self, path, token=TOKEN):
+        return self.client.get(path, HTTP_AUTHORIZATION=f'Bearer {token}')
+
+    def _patch(self, path, data, token=TOKEN):
+        return self.client.patch(
+            path, data=json.dumps(data), content_type='application/scim+json', HTTP_AUTHORIZATION=f'Bearer {token}'
+        )
+
+    def _delete(self, path, token=TOKEN):
+        return self.client.delete(path, HTTP_AUTHORIZATION=f'Bearer {token}')
+
+
+class ScimAuthTests(ScimUsersBase):
+    def test_wrong_token_401_with_scim_error_schema(self):
+        response = self._get(reverse('iam:scim-users'), token='wrong')
+        self.assertEqual(response.status_code, 401)
+        body = json.loads(response.content)
+        self.assertEqual(body['schemas'], ['urn:ietf:params:scim:schemas:error:2.0'])
+        self.assertEqual(body['status'], '401')
+
+    def test_scim_disabled_404_when_no_token_configured(self):
+        self.idp.scim_token = ''
+        self.idp.save(update_fields=['scim_token'])
+        response = self._get(reverse('iam:scim-users'))
+        self.assertEqual(response.status_code, 404)
+
+
+class ScimUserCreateTests(ScimUsersBase):
+    def _users_url(self):
+        return reverse('iam:scim-users')
+
+    def test_post_creates_user_with_membership(self):
+        response = self._post(
+            self._users_url(), {'schemas': ['urn:...:User'], 'userName': 'new@example.com', 'externalId': 'idp-42'}
+        )
+        self.assertEqual(response.status_code, 201)
+        body = json.loads(response.content)
+        self.assertEqual(body['userName'], 'new@example.com')
+        self.assertEqual(body['externalId'], 'idp-42')
+        self.assertTrue(body['active'])
+        member = OrganizationMember.objects.get(user__email='new@example.com', organization=self.org)
+        self.assertEqual(member.role_source, 'scim')
+        self.assertIsNotNone(member.approved_at)
+
+    def test_post_existing_email_is_idempotent_200(self):
+        UserFactory(email='known@example.com')
+        first = self._post(self._users_url(), {'userName': 'known@example.com'})
+        second = self._post(self._users_url(), {'userName': 'known@example.com'})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(json.loads(first.content)['id'], json.loads(second.content)['id'])
+
+    def test_post_without_email_400_scim_error(self):
+        response = self._post(self._users_url(), {'externalId': 'x'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content)['status'], '400')
+
+
+class ScimUserFilterTests(ScimUsersBase):
+    def _users_url(self):
+        return reverse('iam:scim-users')
+
+    def test_filter_by_user_name_eq(self):
+        target = UserFactory(email='find@example.com')
+        response = self._get(self._users_url() + '?filter=' + 'userName%20eq%20%22find%40example.com%22')
+        self.assertEqual(response.status_code, 200)
+        body = json.loads(response.content)
+        self.assertEqual(body['totalResults'], 1)
+        self.assertEqual(body['Resources'][0]['id'], str(target.pk))
+
+    def test_filter_by_external_id_eq(self):
+        from users.models import User
+
+        self._post(self._users_url(), {'userName': 'e@example.com', 'externalId': 'idp-77'})
+        user = User.objects.get(email='e@example.com')
+        response = self._get(self._users_url() + '?filter=' + f'externalId%20eq%20%22{user.pk}%22')
+        self.assertEqual(response.status_code, 200)
+        body = json.loads(response.content)
+        self.assertEqual(body['totalResults'], 1)
+        self.assertEqual(body['Resources'][0]['externalId'], 'idp-77')
+
+    def test_filter_no_match_returns_empty_list(self):
+        response = self._get(self._users_url() + '?filter=' + 'userName%20eq%20%22nobody%40example.com%22')
+        self.assertEqual(response.status_code, 200)
+        body = json.loads(response.content)
+        self.assertEqual(body['totalResults'], 0)
+        self.assertEqual(body['Resources'], [])
+
+    def test_filter_unsupported_400(self):
+        response = self._get(self._users_url() + '?filter=' + 'userName%20co%20%22x%22')
+        self.assertEqual(response.status_code, 400)
+
+
+class ScimUserLifecycleTests(ScimUsersBase):
+    def _user_url(self, user_pk):
+        return reverse('iam:scim-user-detail', kwargs={'user_id': user_pk})
+
+    def test_get_unknown_user_404_scim_error(self):
+        response = self._get(self._user_url(99999))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(json.loads(response.content)['status'], '404')
+
+    def test_patch_active_false_soft_deletes_membership(self):
+        from django.utils import timezone
+        from iam.tests.utils import set_member
+
+        target = UserFactory(email='gone@example.com')
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        response = self._patch(
+            self._user_url(target.pk),
+            {'schemas': ['urn:...:PatchOp'], 'Operations': [{'op': 'replace', 'value': {'active': False}}]},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(json.loads(response.content)['active'])
+        member = OrganizationMember.objects.get(user=target, organization=self.org)
+        self.assertIsNotNone(member.deleted_at)
+
+    def test_delete_is_204_and_idempotent(self):
+        from iam.tests.utils import set_member
+
+        target = UserFactory(email='deleted@example.com')
+        set_member(target, self.org, role=Role.ANNOTATOR)
+        first = self._delete(self._user_url(target.pk))
+        second = self._delete(self._user_url(target.pk))
+        self.assertEqual(first.status_code, 204)
+        self.assertEqual(second.status_code, 204)
+
+    def test_last_admin_protection_returns_400_not_500(self):
+        admin = self.org.created_by  # 组织唯一 admin
+        response = self._delete(self._user_url(admin.pk))
+        self.assertEqual(response.status_code, 400)
+        body = json.loads(response.content)
+        self.assertIn('最后一名管理员', body['detail'])
+        member = OrganizationMember.objects.get(user=admin, organization=self.org)
+        self.assertEqual(member.role, Role.ADMIN)
