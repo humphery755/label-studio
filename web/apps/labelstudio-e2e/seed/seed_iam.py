@@ -56,6 +56,17 @@ def seed() -> None:
         user__email__in=[USERS[n] for n in ('admin', 'annotator', 'pending')]
     ).delete()
 
+    # e2e 断言登录页 SSO 链接可见性用的 IdP 配置（端点为占位，不实际登录）
+    from iam.models import IamIdentityProvider
+
+    IamIdentityProvider.objects.get_or_create(
+        organization=org,
+        defaults={
+            'discovery_url': 'https://idp.e2e.invalid/.well-known/openid-configuration',
+            'client_id': 'ls-e2e',
+        },
+    )
+
     print('seeded:', {name: users[name].email for name in users}, flush=True)
 
 

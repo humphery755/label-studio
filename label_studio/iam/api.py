@@ -263,7 +263,7 @@ class IdpClaimMappingsAPI(APIView):
 
     def get(self, request: Request, pk: int) -> Response:
         _assert_org_admin(request, pk)
-        from iam.models import IamClaimRoleMapping, IamIdentityProvider
+        from iam.models import IamClaimRoleMapping
 
         rows = IamClaimRoleMapping.objects.filter(idp__organization_id=pk).order_by('pk')
         return Response(
@@ -314,10 +314,7 @@ class IdpGroupMappingsAPI(APIView):
 
         rows = IamScimGroupMapping.objects.filter(idp__organization_id=pk).select_related('project').order_by('pk')
         return Response(
-            [
-                {'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id}
-                for row in rows
-            ]
+            [{'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id} for row in rows]
         )
 
     def post(self, request: Request, pk: int) -> Response:

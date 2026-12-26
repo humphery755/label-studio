@@ -28,6 +28,13 @@ export const API_CONFIG = {
     iamProjectMembers: "/projects/:pk/iam/members",
     iamAddProjectMember: "POST:/projects/:pk/iam/members",
     iamDeleteProjectMember: "DELETE:/projects/:pk/iam/members/:memberPk",
+    iamIdp: "/iam/organizations/:pk/idp",
+    iamIdpSave: "PUT:/iam/organizations/:pk/idp",
+    iamIdpClaims: "/iam/organizations/:pk/idp/claims",
+    iamIdpClaimAdd: "POST:/iam/organizations/:pk/idp/claims",
+    iamIdpClaimDelete: "DELETE:/iam/organizations/:pk/idp/claims/:rowId",
+    iamIdpGroups: "/iam/organizations/:pk/idp/groups",
+    iamIdpGroupDelete: "DELETE:/iam/organizations/:pk/idp/groups/:rowId",
 
     // Project
     projects: "/projects",

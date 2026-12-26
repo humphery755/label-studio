@@ -54,6 +54,13 @@ describe('IAM 准入拦截', () => {
   });
 });
 
+describe('OIDC SSO 入口', () => {
+  it('配置了 IdP 的组织在登录页渲染企业登录链接', () => {
+    cy.visit('/user/login/');
+    cy.contains('使用企业账号登录').should('exist');
+  });
+});
+
 describe('IAM 管理入口可见性', () => {
   it('组织管理员可见创建项目入口', () => {
     login(USERS.admin, PASSWORD);

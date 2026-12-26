@@ -1,12 +1,11 @@
 """IdP 管理 API：组织管理员的配置 CRUD（M3 管理界面后端）。"""
 
-from rest_framework.test import APITestCase
 from django.urls import reverse
-
 from iam.models import IamClaimRoleMapping, IamIdentityProvider
 from iam.roles import Role
 from organizations.tests.factories import OrganizationFactory
 from projects.tests.factories import ProjectFactory
+from rest_framework.test import APITestCase
 from users.tests.factories import UserFactory
 
 
@@ -62,7 +61,9 @@ class IamIdpApiTests(APITestCase):
 
     def test_put_denied_for_annotator(self):
         self.client.force_authenticate(user=self.annotator)
-        response = self.client.put(self._idp_url(), {'discovery_url': 'https://x.example.com/w', 'client_id': 'c'}, format='json')
+        response = self.client.put(
+            self._idp_url(), {'discovery_url': 'https://x.example.com/w', 'client_id': 'c'}, format='json'
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_secret_not_echoed_on_get(self):
@@ -76,10 +77,14 @@ class IamIdpApiTests(APITestCase):
         self.assertNotIn('client_secret', body)
 
     def test_claim_mappings_crud(self):
-        IamIdentityProvider.objects.create(organization=self.org, discovery_url='https://x.example.com/w', client_id='c')
+        IamIdentityProvider.objects.create(
+            organization=self.org, discovery_url='https://x.example.com/w', client_id='c'
+        )
         self.client.force_authenticate(user=self.admin)
         url = reverse('iam:idp-claims', kwargs={'pk': self.org.pk})
-        create = self.client.post(url, {'claim_name': 'groups', 'claim_value': 'ls-admins', 'role': Role.ADMIN}, format='json')
+        create = self.client.post(
+            url, {'claim_name': 'groups', 'claim_value': 'ls-admins', 'role': Role.ADMIN}, format='json'
+        )
         self.assertEqual(create.status_code, 201, create.content[:300])
         row_id = create.json()['id']
         listing = self.client.get(url)
@@ -93,7 +98,9 @@ class IamIdpApiTests(APITestCase):
         from iam.models import IamScimGroupMapping
 
         project = ProjectFactory(organization=self.org)
-        IamIdentityProvider.objects.create(organization=self.org, discovery_url='https://x.example.com/w', client_id='c')
+        IamIdentityProvider.objects.create(
+            organization=self.org, discovery_url='https://x.example.com/w', client_id='c'
+        )
         self.client.force_authenticate(user=self.admin)
         url = reverse('iam:idp-group-mappings', kwargs={'pk': self.org.pk})
         create = self.client.post(url, {'scim_group_display': 'team-a', 'project': project.pk}, format='json')
