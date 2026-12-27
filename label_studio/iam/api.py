@@ -350,3 +350,151 @@ class IdpGroupMappingDetailAPI(APIView):
         row = get_object_or_404(IamScimGroupMapping, pk=row_id, idp__organization_id=pk)
         row.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _get_manageable_unit(request: Request, organization_id: int, unit_id: int):
+    """管理员门 + 组织内部门（跨组织一律 404）。"""
+    _assert_org_admin(request, organization_id)
+    from iam.models import IamOrgUnit
+
+    return get_object_or_404(IamOrgUnit, pk=unit_id, organization_id=organization_id)
+
+
+def _org_or_404(pk: int):
+    from organizations.models import Organization
+
+    return get_object_or_404(Organization, pk=pk)
+
+
+def _unit_payload(unit) -> dict:
+    return {
+        'id': unit.pk,
+        'name': unit.name,
+        'path': unit.path,
+        'parent': unit.parent_id,
+        'member_count': unit.iam_members.count(),
+        'project_count': unit.project_links.count(),
+    }
+
+
+@extend_schema(tags=['Organizations'])
+class OrgUnitsAPI(APIView):
+    """部门树列表与新建（管理员）。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamOrgUnit
+
+        units = IamOrgUnit.objects.filter(organization_id=pk).order_by('path')
+        return Response([_unit_payload(unit) for unit in units])
+
+    def post(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.units import create_unit
+
+        data = request.data
+        parent = None
+        if data.get('parent'):
+            parent = _get_manageable_unit(request, pk, int(data['parent']))
+        unit = create_unit(_org_or_404(pk), data.get('name') or '', parent=parent)
+        return Response(_unit_payload(unit), status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=['Organizations'])
+class OrgUnitDetailAPI(APIView):
+    """部门改名/移动与删除（管理员）。"""
+
+    def patch(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        data = request.data
+        from iam.units import move_unit, rename_unit
+
+        if data.get('name') and data['name'] != unit.name:
+            rename_unit(unit, data['name'])
+        if 'parent' in data:
+            parent = None
+            if data['parent'] is not None:
+                parent = _get_manageable_unit(request, pk, int(data['parent']))
+            move_unit(unit, parent)
+        unit.refresh_from_db()
+        return Response(_unit_payload(unit))
+
+    def delete(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        from iam.units import delete_unit
+
+        delete_unit(unit)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=['Organizations'])
+class UnitProjectsAPI(APIView):
+    """部门项目挂载列表与新增（管理员；目标项目须属本组织）。"""
+
+    def get(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        rows = unit.project_links.order_by('pk')
+        return Response([{'id': row.pk, 'project': row.project_id} for row in rows])
+
+    def post(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        data = request.data
+        if not data.get('project'):
+            raise ValidationError({'detail': 'project 必填'})
+        from projects.models import Project
+
+        project = Project.objects.filter(pk=data['project']).first()
+        if project is None or project.organization_id != pk:
+            raise ValidationError({'detail': '项目不存在或不属于当前组织'})
+        from iam.models import IamUnitProjectLink
+
+        row, _ = IamUnitProjectLink.objects.get_or_create(unit=unit, project=project)
+        return Response({'id': row.pk, 'project': row.project_id}, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=['Organizations'])
+class UnitProjectDetailAPI(APIView):
+    def delete(self, request: Request, pk: int, unit_id: int, project_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        from iam.models import IamUnitProjectLink
+
+        row = get_object_or_404(IamUnitProjectLink, unit=unit, project_id=project_id)
+        row.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=['Organizations'])
+class UnitMembersAPI(APIView):
+    """部门成员列表与手工添加（目标用户须为组织活动成员）。"""
+
+    def get(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        rows = unit.iam_members.select_related('user').order_by('pk')
+        return Response([{'user': row.user_id, 'email': row.user.email, 'source': row.source} for row in rows])
+
+    def post(self, request: Request, pk: int, unit_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        data = request.data
+        if not data.get('user_id'):
+            raise ValidationError({'detail': 'user_id 必填'})
+        from users.models import User
+
+        user = User.objects.filter(pk=data['user_id']).first()
+        if user is None or not has_active_membership(user, pk):
+            raise ValidationError({'detail': '该用户不是组织成员'})
+        from iam.models import IamUnitMember
+
+        row, created = IamUnitMember.objects.get_or_create(unit=unit, user=user)
+        payload = {'user': row.user_id, 'email': row.user.email, 'source': row.source}
+        return Response(payload, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@extend_schema(tags=['Organizations'])
+class UnitMemberDetailAPI(APIView):
+    def delete(self, request: Request, pk: int, unit_id: int, user_id: int) -> Response:
+        unit = _get_manageable_unit(request, pk, unit_id)
+        from iam.models import IamUnitMember
+
+        row = get_object_or_404(IamUnitMember, unit=unit, user_id=user_id)
+        row.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

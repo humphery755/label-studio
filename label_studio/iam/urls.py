@@ -50,6 +50,33 @@ urlpatterns = [
         api.IdpGroupMappingDetailAPI.as_view(),
         name='idp-group-mapping-detail',
     ),
+    # 部门层级管理 API（Spec §8）
+    path('api/iam/organizations/<int:pk>/units/', api.OrgUnitsAPI.as_view(), name='org-units'),
+    path(
+        'api/iam/organizations/<int:pk>/units/<int:unit_id>/',
+        api.OrgUnitDetailAPI.as_view(),
+        name='org-unit-detail',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/units/<int:unit_id>/projects/',
+        api.UnitProjectsAPI.as_view(),
+        name='unit-projects',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/units/<int:unit_id>/projects/<int:project_id>/',
+        api.UnitProjectDetailAPI.as_view(),
+        name='unit-project-detail',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/units/<int:unit_id>/members/',
+        api.UnitMembersAPI.as_view(),
+        name='unit-members',
+    ),
+    path(
+        'api/iam/organizations/<int:pk>/units/<int:unit_id>/members/<int:user_id>/',
+        api.UnitMemberDetailAPI.as_view(),
+        name='unit-member-detail',
+    ),
     # OIDC 组织级登录（Spec §5.2）：发起与回调，回调后即建立会话
     path('oidc/<int:org_pk>/login/', oidc_views.IamOidcLoginView.as_view(), name='iam-oidc-login'),
     path('oidc/<int:org_pk>/callback/', oidc_views.IamOidcCallbackView.as_view(), name='iam-oidc-callback'),
