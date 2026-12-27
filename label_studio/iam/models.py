@@ -31,49 +31,6 @@ class IamIdentityProvider(models.Model):
         return f'IdP#{self.pk}:{self.organization_id}'
 
 
-class IamClaimRoleMapping(models.Model):
-    """IdP claim 值 → 内部角色映射（命中按 pk 序取首条；无命中落 IdP default_role）。"""
-
-    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='claim_mappings')
-    claim_name = models.CharField(max_length=64, help_text='如 groups / role')
-    claim_value = models.CharField(max_length=255, help_text='如 ls-admins')
-    role = models.CharField(max_length=16, choices=Role.choices)
-
-    class Meta:
-        unique_together = ('idp', 'claim_name', 'claim_value')
-
-    def __str__(self) -> str:
-        return f'{self.claim_name}={self.claim_value} → {self.role}'
-
-
-class IamScimGroupMapping(models.Model):
-    """SCIM Group → 本组织项目成员映射（Spec §5.3）。"""
-
-    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='group_mappings')
-    scim_group_display = models.CharField(max_length=255, help_text='SCIM Group displayName')
-    project = models.ForeignKey('projects.Project', on_delete=models.CASCADE, related_name='scim_group_links')
-
-    class Meta:
-        unique_together = ('idp', 'scim_group_display')
-
-    def __str__(self) -> str:
-        return f'{self.scim_group_display} → project#{self.project_id}'
-
-
-class IamScimUserExternalId(models.Model):
-    """SCIM externalId ↔ 平台用户的映射（每 IdP 独立；IdP 侧标识寻址用）。"""
-
-    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='scim_external_ids')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='scim_external_ids')
-    external_id = models.CharField(max_length=255)
-
-    class Meta:
-        unique_together = (('idp', 'external_id'), ('idp', 'user'))
-
-    def __str__(self) -> str:
-        return f'{self.external_id} → user#{self.user_id}'
-
-
 class IamOrgUnit(models.Model):
     """组织内部门树节点：物化路径 path 支撑子树判定（Spec §5.1）。"""
 
@@ -119,3 +76,94 @@ class IamUnitProjectLink(models.Model):
 
     def __str__(self) -> str:
         return f'{self.unit_id} ↔ project#{self.project_id}'
+
+
+class IamClaimRoleMapping(models.Model):
+    """IdP claim 值 → 内部角色/部门映射（命中按 pk 序取首条；无命中落 IdP default_role）。
+
+    role 与 unit 至少其一：role-only 行授予角色，unit-only 行做部门 join/demote（Spec §5.5）。
+    """
+
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='claim_mappings')
+    claim_name = models.CharField(max_length=64, help_text='如 groups / role')
+    claim_value = models.CharField(max_length=255, help_text='如 ls-admins')
+    role = models.CharField(max_length=16, choices=Role.choices, null=True, blank=True)
+    unit = models.ForeignKey(
+        IamOrgUnit, on_delete=models.SET_NULL, null=True, blank=True, related_name='claim_mappings'
+    )
+
+    class Meta:
+        unique_together = ('idp', 'claim_name', 'claim_value')
+
+    def clean(self) -> None:
+        # [iam] 定制点：role/claim 双空行无语义，校验于 full_clean（管理 API 调用）
+        if not self.role and self.unit_id is None:
+            from rest_framework.exceptions import ValidationError
+
+            raise ValidationError({'detail': 'role 与 unit 至少填一项'})
+
+    def __str__(self) -> str:
+        target = f'role:{self.role}' if self.role else ''
+        if self.unit_id is not None:
+            target = f'{target}+unit:{self.unit_id}' if target else f'unit:{self.unit_id}'
+        return f'{self.claim_name}={self.claim_value} → {target}'
+
+
+class IamScimGroupMapping(models.Model):
+    """SCIM Group 资源注册行：display 为当前名，pk/external_id 为稳定寻址键（Spec §5.4）。
+
+    project 与 unit 至多一个非空：group→project（旧语义）或 group→unit；均空 = 未映射注册行。
+    """
+
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='group_mappings')
+    scim_group_display = models.CharField(max_length=255, help_text='SCIM Group displayName（改名跟随更新）')
+    external_id = models.CharField(max_length=255, null=True, blank=True, help_text='IdP 侧组稳定 ID')
+    project = models.ForeignKey(
+        'projects.Project', on_delete=models.CASCADE, related_name='scim_group_links', null=True, blank=True
+    )
+    unit = models.ForeignKey(
+        IamOrgUnit, on_delete=models.SET_NULL, null=True, blank=True, related_name='scim_group_links'
+    )
+
+    class Meta:
+        unique_together = (('idp', 'scim_group_display'), ('idp', 'external_id'))
+
+    def __str__(self) -> str:
+        if self.unit_id is not None:
+            return f'{self.scim_group_display} → unit#{self.unit_id}'
+        return f'{self.scim_group_display} → project#{self.project_id}'
+
+
+class IamAuditEvent(models.Model):
+    """审计事件：append-only 历史，路径/规则为字符串快照（Spec §5.6）。"""
+
+    organization = models.ForeignKey(
+        'organizations.Organization', on_delete=models.CASCADE, related_name='iam_audit_events'
+    )
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, null=True, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True)
+    source = models.CharField(max_length=16, help_text='oidc / scim / manual')
+    event = models.CharField(max_length=32)
+    rule = models.CharField(max_length=255, blank=True, default='', help_text='命中规则快照')
+    detail = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['organization', 'id'])]
+
+    def __str__(self) -> str:
+        return f'{self.event}[{self.source}] {self.rule}'
+
+
+class IamScimUserExternalId(models.Model):
+    """SCIM externalId ↔ 平台用户的映射（每 IdP 独立；IdP 侧标识寻址用）。"""
+
+    idp = models.ForeignKey(IamIdentityProvider, on_delete=models.CASCADE, related_name='scim_external_ids')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='scim_external_ids')
+    external_id = models.CharField(max_length=255)
+
+    class Meta:
+        unique_together = (('idp', 'external_id'), ('idp', 'user'))
+
+    def __str__(self) -> str:
+        return f'{self.external_id} → user#{self.user_id}'

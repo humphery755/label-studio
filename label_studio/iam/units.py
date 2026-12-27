@@ -97,13 +97,20 @@ def move_unit(unit: 'IamOrgUnit', parent: 'IamOrgUnit | None') -> None:
 
 
 def delete_unit(unit: 'IamOrgUnit') -> None:
-    """空树守卫：有子部门/成员/项目挂载时拒绝删除（M2 追加组与 claim 绑定守卫）。"""
+    """空树守卫：有子部门/成员/项目挂载/组或 claim 绑定时拒绝删除。"""
     if unit.children.exists():
         raise ValidationError('部门下仍有子部门，不能删除')
     if unit.iam_members.exists():
         raise ValidationError('部门下仍有成员，不能删除')
     if unit.project_links.exists():
         raise ValidationError('部门仍挂载着项目，不能删除')
+    from iam.models import IamClaimRoleMapping, IamScimGroupMapping
+
+    # [iam] 定制点：组/claim 绑定守卫——SET_NULL 会让 claim 行 role 与 unit 皆空成死行
+    if IamScimGroupMapping.objects.filter(unit=unit).exists() or IamClaimRoleMapping.objects.filter(
+        unit=unit
+    ).exists():
+        raise ValidationError('部门仍被 IdP 组或 claim 映射绑定，不能删除')
     unit.delete()
 
 
