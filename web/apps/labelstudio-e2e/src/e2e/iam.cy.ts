@@ -62,16 +62,60 @@ describe('OIDC SSO 入口', () => {
 });
 
 describe('IAM 管理入口可见性', () => {
-  it('组织管理员可见创建项目入口', () => {
+  it('组织管理员在项目列表可见全部组织项目', () => {
     login(USERS.admin, PASSWORD);
     cy.visit('/projects/');
-    cy.contains('Create Project').should('exist');
+    // [iam] U14 后 seed 带了项目，空态不再触发；管理可见性以项目出现为准
+    cy.contains('uma-e2e').should('exist');
   });
 
   it('标注员不可见创建项目入口', () => {
     login(USERS.annotator, PASSWORD);
     cy.visit('/projects/');
-    cy.contains('你尚未被分配任何项目').should('exist');
+    // [iam] U14 后 annotator 经部门继承可见 uma-e2e；此处只断言无创建入口
     cy.contains('Create Project').should('not.exist');
+  });
+});
+
+describe('部门层级（Org Units）', () => {
+  it('组织结构页渲染部门树', () => {
+    login(USERS.admin, PASSWORD);
+    // Settings 是项目级页签：取项目 id 后访问 /projects/<pid>/settings/org-units
+    cy.request('/api/projects/?page_size=all').then((response) => {
+      const project = response.body['results'].find((p: { title: string }) => p.title === 'uma-e2e');
+      cy.visit(`/projects/${project.id}/settings/org-units`);
+      cy.contains('交付部').should('exist');
+      cy.contains('一科').should('exist');
+      cy.contains('二科').should('exist');
+    });
+  });
+
+  it('标注员经部门继承可见挂载项目并可标注提交', () => {
+    login(USERS.annotator, PASSWORD);
+    // 继承可见：annotator ∈ 交付部，项目挂在一科 → 项目列表出现 uma-e2e
+    cy.request('/api/projects/?page_size=all').then((response) => {
+      const project = response.body['results'].find((p: { title: string }) => p.title === 'uma-e2e');
+      expect(project, '继承可见：应看到一科挂载的 uma-e2e').to.exist;
+
+      // 继承不只是可见：项目详情 200
+      cy.request(`/api/projects/${project.id}/`).its('status').should('eq', 200);
+
+      // 取任务并提交一次标注（2xx）——统管语义的全链路证据
+      cy.request(`/api/tasks/?project=${project.id}`).then((tasks) => {
+        const taskId =
+          tasks.body['task_ids']?.[0] ??
+          tasks.body['tasks']?.[0]?.id ??
+          Object.keys(tasks.body['tasks'] ?? {})[0];
+        expect(taskId, '任务取数').to.exist;
+        cy.request({
+          method: 'POST',
+          url: `/api/tasks/${taskId}/annotations/`,
+          body: {
+            result: [{ from_name: 'choice', to_name: 'text', type: 'choices', value: { choices: ['a'] } }],
+            was_cancelled: false,
+          },
+        }).its('status').should('be.oneOf', [200, 201]);
+      });
+    });
   });
 });

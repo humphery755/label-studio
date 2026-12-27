@@ -67,7 +67,44 @@ def seed() -> None:
         },
     )
 
+    # 部门树 + 继承挂载（U14）：交付部/一科/二科；annotator ∈ 交付部；项目挂一科
+    from iam.models import IamUnitMember, IamUnitProjectLink
+    from iam.units import create_unit
+    from projects.models import Project
+    from tasks.models import Task
+
+    root = _get_or_create_unit(org, '交付部')
+    one = _get_or_create_unit(org, '一科', parent=root)
+    _get_or_create_unit(org, '二科', parent=root)
+    project, _ = Project.objects.get_or_create(
+        title='uma-e2e',
+        organization=org,
+        defaults={
+            'created_by': users['admin'],
+            'label_config': (
+                '<View><Text name="text" value="$text"/>'
+                '<Choices name="choice" toName="text"><Choice value="a"/></Choices></View>'
+            ),
+        },
+    )
+    IamUnitProjectLink.objects.get_or_create(unit=one, project=project)
+    IamUnitMember.objects.get_or_create(unit=root, user=users['annotator'], defaults={'source': 'manual'})
+    Task.objects.get_or_create(project=project, data={'text': 'org-units-e2e'})
+
     print('seeded:', {name: users[name].email for name in users}, flush=True)
+    print('org-units seed:', {'project': project.pk, 'unit_one': one.pk}, flush=True)
+
+
+def _get_or_create_unit(org, name, parent=None):
+    """幂等建部门：按 (org, path) 查，没有才 create_unit。"""
+    from iam.models import IamOrgUnit
+    from iam.units import create_unit
+
+    path = f'{parent.path}/{name}' if parent else f'/{name}'
+    unit = IamOrgUnit.objects.filter(organization=org, path=path).first()
+    if unit is None:
+        unit = create_unit(org, name, parent=parent)
+    return unit
 
 
 if __name__ == '__main__':
