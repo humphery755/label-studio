@@ -1,0 +1,72 @@
+.page {
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.hint {
+  color: var(--color-neutral-content-subtle);
+  font-size: 13px;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-neutral-border);
+  color: var(--color-neutral-content-subtle);
+}
+
+.table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-neutral-border);
+}
+
+.pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.explainInput {
+  max-width: 360px;
+}
+
+.explainPanel {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: 8px;
+}
+
+.explainRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.projectId {
+  font-weight: 600;
+  min-width: 72px;
+}
+
+.badge {
+  padding: 2px 8px;
+  border: 1px solid var(--color-neutral-border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-neutral-content-subtle);
+}
