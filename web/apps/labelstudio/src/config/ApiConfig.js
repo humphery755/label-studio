@@ -35,6 +35,15 @@ export const API_CONFIG = {
     iamIdpClaimDelete: "DELETE:/iam/organizations/:pk/idp/claims/:rowId",
     iamIdpGroups: "/iam/organizations/:pk/idp/groups",
     iamIdpGroupDelete: "DELETE:/iam/organizations/:pk/idp/groups/:rowId",
+    iamUnits: "/iam/organizations/:pk/units",
+    iamUnitSave: "PATCH:/iam/organizations/:pk/units/:unitId",
+    iamUnitDelete: "DELETE:/iam/organizations/:pk/units/:unitId",
+    iamUnitProjects: "/iam/organizations/:pk/units/:unitId/projects",
+    iamUnitProjectDelete: "DELETE:/iam/organizations/:pk/units/:unitId/projects/:projectId",
+    iamUnitMembers: "/iam/organizations/:pk/units/:unitId/members",
+    iamUnitMemberDelete: "DELETE:/iam/organizations/:pk/units/:unitId/members/:userId",
+    iamAudit: "/iam/organizations/:pk/audit",
+    iamAccess: "/iam/organizations/:pk/access",
 
     // Project
     projects: "/projects",
