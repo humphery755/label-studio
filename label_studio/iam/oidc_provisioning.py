@@ -18,26 +18,71 @@ class ProvisioningDenied(Exception):
         self.reason = reason
 
 
+def claim_matches(claims: dict, mapping: 'IamClaimRoleMapping') -> bool:
+    """claim 值匹配（标量/列表成员），claim 名缺席返回 False。"""
+    value = claims.get(mapping.claim_name)
+    if value is None:
+        return False
+    if isinstance(value, list):
+        return mapping.claim_value in [str(item) for item in value]
+    return str(value) == mapping.claim_value
+
+
 def resolve_role(idp: 'IamIdentityProvider', claims: dict) -> str:
-    """按 pk 序遍历 IdP 的 claim 映射，命中返回该行角色；无命中返回 IdP default_role。"""
+    """按 pk 序遍历 IdP 的 claim 映射，命中返回该行角色；无命中返回 IdP default_role。
+
+    unit-only 行（role 为空）不参与角色解析，继续扫描后续行（Spec §7.2）。
+    """
     for mapping in idp.claim_mappings.order_by('pk'):
-        value = claims.get(mapping.claim_name)
-        if value is None:
+        if not mapping.role:
             continue
-        if isinstance(value, list):
-            if mapping.claim_value in [str(item) for item in value]:
-                return mapping.role
-        elif str(value) == mapping.claim_value:
+        if claim_matches(claims, mapping):
             return mapping.role
     return idp.default_role
 
 
-def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[User, bool]':
-    """按 IdP 配置把 userinfo 供给为组织成员，返回 (user, created)。
+def _sync_units(idp: 'IamIdentityProvider', claims: dict, user: 'User') -> dict:
+    """claim→部门 join/demote：命中行 join（oidc 来源），在场但不匹配的行 demote 其 oidc 行。
+
+    claim 名缺席（如 scope 被砍）的行不参与 demote——防误删（Spec §7.2）。
+    返回 {'joined': [unit_path...], 'removed': [unit_path...]} 供审计。
+    """
+    from iam.models import IamUnitMember
+    from iam.roles import RoleSource
+
+    rows = [row for row in idp.claim_mappings.order_by('pk') if row.unit_id is not None]
+    joined: list[str] = []
+    removed: list[str] = []
+    hit_unit_ids: set[int] = set()
+    for row in rows:
+        if claim_matches(claims, row):
+            member, created = IamUnitMember.objects.get_or_create(
+                unit_id=row.unit_id, user=user, defaults={'source': RoleSource.OIDC}
+            )
+            hit_unit_ids.add(row.unit_id)
+            if created:
+                joined.append(row.unit.path)
+    for row in rows:
+        # claim 名在场（claims 含该键）但值不匹配 → demote 该 unit 的 oidc 行（manual/scim 不动）
+        if row.unit_id in hit_unit_ids:
+            continue
+        if row.claim_name in claims:
+            member = IamUnitMember.objects.filter(
+                unit_id=row.unit_id, user=user, source=RoleSource.OIDC
+            ).first()
+            if member is not None:
+                removed.append(row.unit.path)
+                member.delete()
+    return {'joined': joined, 'removed': removed}
+
+
+def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[User, bool, dict]':
+    """按 IdP 配置把 userinfo 供给为组织成员，返回 (user, created, unit_effect)。
 
     复用既有用户（按 email）或 JIT 新建（unusable password）→ set_membership
     （source=OIDC，已批准）→ 仅当用户无活动组织时设置 active_organization
     （多组织用户保持其当前选择，防登录后被 no_organization 准入页拦死）。
+    unit_effect = {'joined': [...], 'removed': [...]}：claim→部门 join/demote 的结果，供审计。
     """
     from iam.provisioning import set_membership
     from iam.roles import RoleSource
@@ -58,10 +103,11 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
         user.save()
         created = True
     set_membership(user, idp.organization, role=resolve_role(idp, userinfo), source=RoleSource.OIDC, approved=True)
+    unit_effect = _sync_units(idp, userinfo, user)
     if user.active_organization_id is None:
         user.active_organization = idp.organization
         user.save(update_fields=['active_organization'])
-    return user, created
+    return user, created, unit_effect
 
 
 def provision_scim_user(payload: dict, idp: 'IamIdentityProvider') -> 'tuple[User, bool, str | None]':

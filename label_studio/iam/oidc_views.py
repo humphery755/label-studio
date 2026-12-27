@@ -164,7 +164,7 @@ class IamOidcCallbackView(View):
         userinfo = backend.get_userinfo(access_token, id_token, payload)
 
         try:
-            user, _created = provision_oidc_user(userinfo, idp)
+            user, _created, _unit_effect = provision_oidc_user(userinfo, idp)
         except ProvisioningDenied as exc:
             return render(request, 'iam/oidc_denied.html', {'code': exc.reason}, status=403)
         except ValidationError:

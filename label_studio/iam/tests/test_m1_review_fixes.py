@@ -147,7 +147,7 @@ class EmailCaseTests(TestCase):
         org = OrganizationFactory()
         idp = IamIdentityProvider.objects.create(organization=org, discovery_url='https://idp/x', client_id='c')
         UserFactory(email='jane.doe@example.com')
-        user, created = provision_oidc_user({'sub': 's', 'email': 'Jane.Doe@example.com'}, idp)
+        user, created, _effect = provision_oidc_user({'sub': 's', 'email': 'Jane.Doe@example.com'}, idp)
         self.assertFalse(created)
         self.assertEqual(user.email, 'jane.doe@example.com')
         self.assertTrue(OrganizationMember.objects.filter(user=user, organization=org).exists())

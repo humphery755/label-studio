@@ -54,7 +54,7 @@ class ProvisionOidUserTests(TestCase):
     def test_creates_user_with_membership_and_active_org(self):
         from organizations.models import OrganizationMember
 
-        user, created = self._provision('new@example.com')
+        user, created, _effect = self._provision('new@example.com')
         self.assertTrue(created)
         member = OrganizationMember.objects.get(user=user, organization=self.org)
         self.assertEqual(member.role, Role.ANNOTATOR)
@@ -67,7 +67,7 @@ class ProvisionOidUserTests(TestCase):
     def test_reuses_existing_user_by_email(self):
         from organizations.models import OrganizationMember
 
-        user, created = self._provision('known@example.com')
+        user, created, _effect = self._provision('known@example.com')
         self.assertFalse(created)
         self.assertEqual(user.pk, self.existing.pk)
         self.assertTrue(OrganizationMember.objects.filter(user=self.existing, organization=self.org).exists())
@@ -91,7 +91,7 @@ class ProvisionOidUserTests(TestCase):
     def test_jit_disabled_known_user_still_allowed(self):
         self.idp.jit_enabled = False
         self.idp.save(update_fields=['jit_enabled'])
-        user, created = self._provision('known@example.com')
+        user, created, _effect = self._provision('known@example.com')
         self.assertFalse(created)
 
     def test_existing_active_org_not_overwritten(self):
@@ -102,7 +102,7 @@ class ProvisionOidUserTests(TestCase):
         set_member(self.existing, other, role=Role.ANNOTATOR)
         self.existing.active_organization = other
         self.existing.save(update_fields=['active_organization'])
-        user, _ = self._provision('known@example.com')
+        user, _, _effect = self._provision('known@example.com')
         user.refresh_from_db()
         self.assertEqual(user.active_organization_id, other.pk)
 
@@ -111,7 +111,7 @@ class ProvisionOidUserTests(TestCase):
         from organizations.models import OrganizationMember
 
         IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value='ls-admins', role=Role.ADMIN)
-        user, _ = provision_oidc_user(
+        user, _, _effect = provision_oidc_user(
             {'sub': 'idp-sub-1', 'email': 'boss@example.com', 'groups': ['ls-admins']}, self.idp
         )
         member = OrganizationMember.objects.get(user=user, organization=self.org)
