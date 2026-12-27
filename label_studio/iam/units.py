@@ -3,9 +3,11 @@
 模型 import 一律函数体内（iam 模块纪律）。
 """
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 if TYPE_CHECKING:
@@ -103,3 +105,48 @@ def delete_unit(unit: 'IamOrgUnit') -> None:
     if unit.project_links.exists():
         raise ValidationError('部门仍挂载着项目，不能删除')
     unit.delete()
+
+
+def subtree_unit_ids(organization_id: int, paths: Iterable[str]) -> set[int]:
+    """给一组部门路径，返回组织内自身 + 全部子孙的 unit id 集（ORM startswith 自动转义 LIKE 通配符）。"""
+    from iam.models import IamOrgUnit
+
+    query = Q()
+    for path in paths:
+        query |= Q(path=path) | Q(path__startswith=path + '/')
+    if not query:
+        return set()
+    return set(IamOrgUnit.objects.filter(organization_id=organization_id).filter(query).values_list('pk', flat=True))
+
+
+def project_ids_for_user_via_units(user: 'User', organization_id: int) -> set[int]:
+    """用户经部门子树继承可见的 project id 集：本部门行 → 子树 → 挂载。"""
+    from iam.models import IamUnitMember, IamUnitProjectLink
+
+    paths = list(
+        IamUnitMember.objects.filter(user=user, unit__organization_id=organization_id).values_list(
+            'unit__path', flat=True
+        )
+    )
+    if not paths:
+        return set()
+    unit_ids = subtree_unit_ids(organization_id, paths)
+    return set(
+        IamUnitProjectLink.objects.filter(unit_id__in=unit_ids, project__organization_id=organization_id)
+        .values_list('project_id', flat=True)
+        .distinct()
+    )
+
+
+def user_has_unit_access(user: 'User', project: 'Project') -> bool:
+    """用户是否经部门子树继承可访问该项目（不含直接 ProjectMember/admin 分支）。"""
+    from iam.models import IamUnitMember, IamUnitProjectLink
+
+    org_id = project.organization_id
+    paths = list(
+        IamUnitMember.objects.filter(user=user, unit__organization_id=org_id).values_list('unit__path', flat=True)
+    )
+    if not paths:
+        return False
+    unit_ids = subtree_unit_ids(org_id, paths)
+    return IamUnitProjectLink.objects.filter(project=project, unit_id__in=unit_ids).exists()
