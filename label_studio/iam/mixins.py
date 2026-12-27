@@ -47,9 +47,16 @@ class ProjectMixin(UpstreamProjectMixin):
         user.project = self  # link for activity log
         if user.is_superuser:
             return True
+        # [iam] 定制点：部门继承嵌在活动成员资格子句内（Spec §6）——放外层会让被停用用户
+        # 凭陈旧部门行保访问（授权洞）
+        from iam.units import user_has_unit_access
+
+        from projects.models import ProjectMember  # 模型 import 延后，避免应用加载阶段的循环依赖
+
         return has_active_membership(user, self.organization_id) and (
             is_org_admin(user, self.organization_id)
             or ProjectMember.objects.filter(user=user, project=self, enabled=True).exists()
+            or user_has_unit_access(user, self)
         )
 
 
