@@ -27,6 +27,14 @@ class RoleSource(models.TextChoices):
     API = 'api', 'API'
 
 
+class UnitMemberSource(models.TextChoices):
+    """部门成员行的来源：SCIM/OIDC 供给行随 IdP 联动，manual 行只受管理员管理。"""
+
+    MANUAL = 'manual', 'Manual'
+    OIDC = 'oidc', 'OIDC'
+    SCIM = 'scim', 'SCIM'
+
+
 def active_membership(user: 'User | AnonymousUser', organization_id: int | None) -> 'OrganizationMember | None':
     """未删除、已批准的成员资格；未认证用户恒为 None。
 

@@ -6,7 +6,7 @@ models.py 是 iam 包内唯一允许顶层 import 模型的模块（Django 惯�
 
 from django.conf import settings
 from django.db import models
-from iam.roles import Role
+from iam.roles import Role, UnitMemberSource
 
 
 class IamIdentityProvider(models.Model):
@@ -72,3 +72,50 @@ class IamScimUserExternalId(models.Model):
 
     def __str__(self) -> str:
         return f'{self.external_id} → user#{self.user_id}'
+
+
+class IamOrgUnit(models.Model):
+    """组织内部门树节点：物化路径 path 支撑子树判定（Spec §5.1）。"""
+
+    organization = models.ForeignKey(
+        'organizations.Organization', on_delete=models.CASCADE, related_name='iam_org_units'
+    )
+    # PROTECT：删除守卫在 units.delete_unit 做 400 兜底，数据库层防误删带引用的节点
+    parent = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='children')
+    name = models.CharField(max_length=128, help_text='部门名（禁斜杠）')
+    path = models.CharField(max_length=1024, help_text="物化路径，如 '/交付部/一科'；根为 '/交付部'")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('organization', 'path')
+
+    def __str__(self) -> str:
+        return self.path
+
+
+class IamUnitMember(models.Model):
+    """部门成员行：source 区分 IdP 供给与手工管理（Spec §5.2）。"""
+
+    unit = models.ForeignKey(IamOrgUnit, on_delete=models.CASCADE, related_name='iam_members')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='iam_unit_memberships')
+    source = models.CharField(max_length=16, choices=UnitMemberSource.choices, default=UnitMemberSource.MANUAL)
+
+    class Meta:
+        unique_together = ('unit', 'user')
+
+    def __str__(self) -> str:
+        return f'{self.user_id}@{self.unit_id}({self.source})'
+
+
+class IamUnitProjectLink(models.Model):
+    """部门↔项目挂载：挂在子树任一节点的项目对树内上级成员可见（Spec §5.3）。"""
+
+    unit = models.ForeignKey(IamOrgUnit, on_delete=models.CASCADE, related_name='project_links')
+    project = models.ForeignKey('projects.Project', on_delete=models.CASCADE, related_name='iam_unit_links')
+
+    class Meta:
+        unique_together = ('unit', 'project')
+
+    def __str__(self) -> str:
+        return f'{self.unit_id} ↔ project#{self.project_id}'
