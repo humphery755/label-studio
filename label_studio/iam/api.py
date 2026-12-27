@@ -266,30 +266,53 @@ class IdpClaimMappingsAPI(APIView):
         _assert_org_admin(request, pk)
         from iam.models import IamClaimRoleMapping
 
-        rows = IamClaimRoleMapping.objects.filter(idp__organization_id=pk).order_by('pk')
+        rows = IamClaimRoleMapping.objects.filter(idp__organization_id=pk).select_related('unit').order_by('pk')
         return Response(
             [
-                {'id': row.pk, 'claim_name': row.claim_name, 'claim_value': row.claim_value, 'role': row.role}
+                {
+                    'id': row.pk,
+                    'claim_name': row.claim_name,
+                    'claim_value': row.claim_value,
+                    'role': row.role,
+                    'unit': row.unit_id,
+                    'unit_path': row.unit.path if row.unit_id else None,
+                }
                 for row in rows
             ]
         )
 
     def post(self, request: Request, pk: int) -> Response:
         _assert_org_admin(request, pk)
-        from iam.models import IamClaimRoleMapping, IamIdentityProvider
+        from iam.models import IamClaimRoleMapping, IamIdentityProvider, IamOrgUnit
 
         idp = get_object_or_404(IamIdentityProvider, organization_id=pk)
         data = request.data
         if not data.get('claim_name') or not data.get('claim_value'):
             raise ValidationError({'detail': 'claim_name 与 claim_value 必填'})
+        unit = None
+        if data.get('unit'):
+            unit = IamOrgUnit.objects.filter(pk=data['unit'], organization_id=pk).first()
+            if unit is None:
+                raise ValidationError({'detail': '部门不存在或不属于当前组织'})
+        role = data.get('role') or None
+        if role is None and unit is None:
+            raise ValidationError({'detail': 'role 与 unit 至少填一项'})
         row = IamClaimRoleMapping.objects.create(
             idp=idp,
             claim_name=data['claim_name'],
             claim_value=data['claim_value'],
-            role=data.get('role') or Role.ANNOTATOR,
+            role=role,
+            unit=unit,
         )
         return Response(
-            {'id': row.pk, 'claim_name': row.claim_name, 'claim_value': row.claim_value, 'role': row.role},
+            {
+                'id': row.pk,
+                'claim_name': row.claim_name,
+                'claim_value': row.claim_value,
+                'role': row.role,
+                'unit': row.unit_id,
+                'unit_path': row.unit.path if row.unit_id else None,
+            },
             status=status.HTTP_201_CREATED,
         )
 
@@ -313,30 +336,66 @@ class IdpGroupMappingsAPI(APIView):
         _assert_org_admin(request, pk)
         from iam.models import IamScimGroupMapping
 
-        rows = IamScimGroupMapping.objects.filter(idp__organization_id=pk).select_related('project').order_by('pk')
+        rows = (
+            IamScimGroupMapping.objects.filter(idp__organization_id=pk)
+            .select_related('project', 'unit')
+            .order_by('pk')
+        )
         return Response(
-            [{'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id} for row in rows]
+            [
+                {
+                    'id': row.pk,
+                    'scim_group_display': row.scim_group_display,
+                    'external_id': row.external_id,
+                    'project': row.project_id,
+                    'unit': row.unit_id,
+                    'unit_path': row.unit.path if row.unit_id else None,
+                }
+                for row in rows
+            ]
         )
 
     def post(self, request: Request, pk: int) -> Response:
         _assert_org_admin(request, pk)
-        from iam.models import IamIdentityProvider, IamScimGroupMapping
+        from iam.models import IamIdentityProvider, IamOrgUnit, IamScimGroupMapping
 
         idp = get_object_or_404(IamIdentityProvider, organization_id=pk)
         data = request.data
-        if not data.get('scim_group_display') or not data.get('project'):
-            raise ValidationError({'detail': 'scim_group_display 与 project 必填'})
-        from projects.models import Project
+        if not data.get('scim_group_display'):
+            raise ValidationError({'detail': 'scim_group_display 必填'})
+        has_project, has_unit = bool(data.get('project')), bool(data.get('unit'))
+        # [iam] 定制点：project/unit 恰一（Spec §8）——双空无目标、双有语义冲突
+        if has_project == has_unit:
+            raise ValidationError({'detail': 'project 与 unit 必须二选一'})
+        project = None
+        unit = None
+        if has_project:
+            from projects.models import Project
 
-        project = Project.objects.filter(pk=data['project']).first()
-        # 跨租户完整性：映射目标必须属于当前组织，防 A 组织操纵 B 项目成员
-        if project is None or project.organization_id != pk:
-            raise ValidationError({'detail': '项目不存在或不属于当前组织'})
+            project = Project.objects.filter(pk=data['project']).first()
+            # 跨租户完整性：映射目标必须属于当前组织，防 A 组织操纵 B 项目成员
+            if project is None or project.organization_id != pk:
+                raise ValidationError({'detail': '项目不存在或不属于当前组织'})
+        else:
+            unit = IamOrgUnit.objects.filter(pk=data['unit'], organization_id=pk).first()
+            if unit is None:
+                raise ValidationError({'detail': '部门不存在或不属于当前组织'})
         row = IamScimGroupMapping.objects.create(
-            idp=idp, scim_group_display=data['scim_group_display'], project=project
+            idp=idp,
+            scim_group_display=data['scim_group_display'],
+            external_id=str(data['externalId']) if data.get('externalId') else None,
+            project=project,
+            unit=unit,
         )
         return Response(
-            {'id': row.pk, 'scim_group_display': row.scim_group_display, 'project': row.project_id},
+            {
+                'id': row.pk,
+                'scim_group_display': row.scim_group_display,
+                'external_id': row.external_id,
+                'project': row.project_id,
+                'unit': row.unit_id,
+                'unit_path': row.unit.path if row.unit_id else None,
+            },
             status=status.HTTP_201_CREATED,
         )
 
