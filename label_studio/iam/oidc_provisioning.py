@@ -104,6 +104,20 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
         created = True
     set_membership(user, idp.organization, role=resolve_role(idp, userinfo), source=RoleSource.OIDC, approved=True)
     unit_effect = _sync_units(idp, userinfo, user)
+    from iam.audit import record
+
+    record(
+        idp.organization_id,
+        'login_provision',
+        source='oidc',
+        user_id=user.pk,
+        idp_id=idp.pk,
+        rule=f'email={email}',
+        detail={'created': created, 'role': resolve_role(idp, userinfo), **{
+            'joined_units': unit_effect['joined'],
+            'removed_units': unit_effect['removed'],
+        }},
+    )
     if user.active_organization_id is None:
         user.active_organization = idp.organization
         user.save(update_fields=['active_organization'])

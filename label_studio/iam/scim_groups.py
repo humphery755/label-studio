@@ -36,15 +36,26 @@ def resolve_group(idp, *, external_id: str | None = None, ident: str | None = No
 
 
 def _rename_display(idp, row, new_display: str):
-    """displayName 变化 → 跟随更新；撞唯一约束返回 409（陈旧行需管理员清理）。"""
+    """displayName 变化 → 跟随更新 + 审计；撞唯一约束返回 409（陈旧行需管理员清理）。"""
     from django.db import IntegrityError
 
     if new_display and new_display != row.scim_group_display:
+        old = row.scim_group_display
         row.scim_group_display = new_display
         try:
             row.save(update_fields=['scim_group_display'])
         except IntegrityError:
             return scim_error(409, '该显示名已被其它组注册行占用，请清理陈旧行')
+        from iam.audit import record
+
+        record(
+            idp.organization_id,
+            'scim_group_rename',
+            source='scim',
+            idp_id=idp.pk,
+            rule=f'{old} → {new_display}',
+            detail={'old': old, 'new': new_display},
+        )
     return None
 
 

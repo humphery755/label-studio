@@ -157,3 +157,53 @@ def user_has_unit_access(user: 'User', project: 'Project') -> bool:
         return False
     unit_ids = subtree_unit_ids(org_id, paths)
     return IamUnitProjectLink.objects.filter(project=project, unit_id__in=unit_ids).exists()
+
+
+def explain_user_access(user: 'User', organization_id: int) -> list[dict]:
+    """逐项目分解访问来源：direct（直接 ProjectMember）与部门链（member/linked 路径 + 是否继承）。"""
+    from iam.models import IamUnitMember, IamUnitProjectLink
+    from projects.models import ProjectMember
+
+    direct_ids = set(
+        ProjectMember.objects.filter(project__organization_id=organization_id, user=user, enabled=True)
+        .values_list('project_id', flat=True)
+    )
+    members = list(
+        IamUnitMember.objects.filter(user=user, unit__organization_id=organization_id)
+        .select_related('unit')
+        .values_list('unit__path', 'unit_id', 'source')
+    )
+    unit_explanations: dict[int, list[dict]] = {}
+    if members:
+        paths = [row[0] for row in members]
+        subtree = subtree_unit_ids(organization_id, paths)
+        links = (
+            IamUnitProjectLink.objects.filter(unit_id__in=subtree, project__organization_id=organization_id)
+            .select_related('unit')
+            .values_list('project_id', 'unit__path', 'unit_id')
+        )
+        member_by_unit = {row[1]: (row[0], row[2]) for row in members}
+        for project_id, linked_path, linked_unit_id in links:
+            for member_path, member_unit_id, source in members:
+                # 继承 = 挂载部门是成员部门的严格子孙（同部门挂载不算继承）
+                inherited = linked_path != member_path and linked_path.startswith(member_path + '/')
+                unit_explanations.setdefault(project_id, []).append(
+                    {
+                        'member_path': member_path,
+                        'linked_path': linked_path,
+                        'inherited': inherited,
+                        'source': source,
+                    }
+                )
+    project_ids = set(unit_explanations) | direct_ids
+    return [
+        {
+            'project': pid,
+            'direct': pid in direct_ids,
+            'units': sorted(
+                unit_explanations.get(pid, []), key=lambda row: (row['member_path'], row['linked_path'])
+            ),
+        }
+        for pid in sorted(project_ids)
+    ]
+

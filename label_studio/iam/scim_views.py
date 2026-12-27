@@ -117,6 +117,17 @@ class ScimUsersView(View):
         except ValidationError as exc:
             detail = str(exc).strip('[]\'"') or '操作被安全保护拦截'
             return scim_error(400, f'不能变更组织内最后一名管理员（{detail}）')
+        from iam.audit import record
+
+        record(
+            idp.organization_id,
+            'scim_user_provision',
+            source='scim',
+            user_id=user.pk,
+            idp_id=idp.pk,
+            rule=f'userName={user.email}',
+            detail={'created': created, 'external_id': external_id},
+        )
         response = JsonResponse(_user_resource(user, idp, external_id), json_dumps_params={'ensure_ascii': False})
         response.status_code = 201 if created else 200
         return response

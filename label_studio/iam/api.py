@@ -397,6 +397,9 @@ class OrgUnitsAPI(APIView):
         if data.get('parent'):
             parent = _get_manageable_unit(request, pk, int(data['parent']))
         unit = create_unit(_org_or_404(pk), data.get('name') or '', parent=parent)
+        from iam.audit import record
+
+        record(pk, 'unit_create', source='manual', user_id=request.user.pk, rule=unit.path)
         return Response(_unit_payload(unit), status=status.HTTP_201_CREATED)
 
 
@@ -407,23 +410,39 @@ class OrgUnitDetailAPI(APIView):
     def patch(self, request: Request, pk: int, unit_id: int) -> Response:
         unit = _get_manageable_unit(request, pk, unit_id)
         data = request.data
+        from iam.audit import record
         from iam.units import move_unit, rename_unit
 
         if data.get('name') and data['name'] != unit.name:
+            old_path = unit.path
             rename_unit(unit, data['name'])
+            unit.refresh_from_db()
+            record(
+                pk, 'unit_rename', source='manual', user_id=request.user.pk,
+                rule=f'{old_path} → {unit.path}', detail={'old': old_path, 'new': unit.path},
+            )
         if 'parent' in data:
             parent = None
             if data['parent'] is not None:
                 parent = _get_manageable_unit(request, pk, int(data['parent']))
+            old_path = unit.path
             move_unit(unit, parent)
+            unit.refresh_from_db()
+            record(
+                pk, 'unit_move', source='manual', user_id=request.user.pk,
+                rule=f'{old_path} → {unit.path}', detail={'old': old_path, 'new': unit.path},
+            )
         unit.refresh_from_db()
         return Response(_unit_payload(unit))
 
     def delete(self, request: Request, pk: int, unit_id: int) -> Response:
         unit = _get_manageable_unit(request, pk, unit_id)
+        from iam.audit import record
         from iam.units import delete_unit
 
+        path = unit.path
         delete_unit(unit)
+        record(pk, 'unit_delete', source='manual', user_id=request.user.pk, rule=path)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -449,6 +468,12 @@ class UnitProjectsAPI(APIView):
         from iam.models import IamUnitProjectLink
 
         row, _ = IamUnitProjectLink.objects.get_or_create(unit=unit, project=project)
+        from iam.audit import record
+
+        record(
+            pk, 'unit_project_link', source='manual', user_id=request.user.pk,
+            rule=f'{unit.path} ↔ project#{project.pk}', detail={'unit': unit.path, 'project': project.pk},
+        )
         return Response({'id': row.pk, 'project': row.project_id}, status=status.HTTP_201_CREATED)
 
 
@@ -460,6 +485,12 @@ class UnitProjectDetailAPI(APIView):
 
         row = get_object_or_404(IamUnitProjectLink, unit=unit, project_id=project_id)
         row.delete()
+        from iam.audit import record
+
+        record(
+            pk, 'unit_project_unlink', source='manual', user_id=request.user.pk,
+            rule=f'{unit.path} ⊘ project#{project_id}',
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -486,6 +517,13 @@ class UnitMembersAPI(APIView):
 
         row, created = IamUnitMember.objects.get_or_create(unit=unit, user=user)
         payload = {'user': row.user_id, 'email': row.user.email, 'source': row.source}
+        if created:
+            from iam.audit import record
+
+            record(
+                pk, 'unit_member_add', source='manual', user_id=user.pk,
+                rule=f'{user.email} → {unit.path}', detail={'unit': unit.path},
+            )
         return Response(payload, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
@@ -497,4 +535,135 @@ class UnitMemberDetailAPI(APIView):
 
         row = get_object_or_404(IamUnitMember, unit=unit, user_id=user_id)
         row.delete()
+        from iam.audit import record
+
+        record(
+            pk, 'unit_member_remove', source='manual', user_id=user_id,
+            rule=f'user#{user_id} ⊘ {unit.path}', detail={'unit': unit.path},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(tags=['Organizations'])
+class OrgAuditAPI(APIView):
+    """审计事件列表（管理员）：user/source 过滤 + limit/offset 分页。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.models import IamAuditEvent
+
+        rows = IamAuditEvent.objects.filter(organization_id=pk).select_related('user').order_by('-pk')
+        user_id = request.query_params.get('user')
+        if user_id and user_id.isdigit():
+            rows = rows.filter(user_id=int(user_id))
+        source = request.query_params.get('source')
+        if source:
+            rows = rows.filter(source=source)
+        try:
+            limit = min(max(int(request.query_params.get('limit', 50)), 1), 200)
+        except ValueError:
+            limit = 50
+        try:
+            offset = max(int(request.query_params.get('offset', 0)), 0)
+        except ValueError:
+            offset = 0
+        total = rows.count()
+        page = list(rows[offset : offset + limit])
+        return Response(
+            {
+                'total': total,
+                'results': [
+                    {
+                        'id': row.pk,
+                        'user': row.user_id,
+                        'email': row.user.email if row.user_id else None,
+                        'source': row.source,
+                        'event': row.event,
+                        'rule': row.rule,
+                        'detail': row.detail,
+                        'created_at': row.created_at,
+                    }
+                    for row in page
+                ],
+            }
+        )
+
+
+@extend_schema(tags=['Organizations'])
+class OrgAccessExplainAPI(APIView):
+    """访问来源现算分解（管理员）：?user= 正向 / ?project= 反向。"""
+
+    def get(self, request: Request, pk: int) -> Response:
+        _assert_org_admin(request, pk)
+        from iam.units import explain_user_access
+        from organizations.models import Organization
+        from projects.models import Project
+        from users.models import User
+
+        user_id = request.query_params.get('user')
+        project_id = request.query_params.get('project')
+        if user_id and user_id.isdigit():
+            user = get_object_or_404(User, pk=int(user_id))
+            org = get_object_or_404(Organization, pk=pk)
+            from iam.roles import is_org_admin
+
+            is_admin = bool(user.is_superuser or is_org_admin(user, pk))
+            if is_admin:
+                projects = Project.objects.filter(organization_id=pk).order_by('pk')
+                rows = [{'project': p.pk, 'direct': True, 'units': []} for p in projects]
+            else:
+                rows = explain_user_access(user, pk)
+            return Response({'user': user.pk, 'is_admin': is_admin, 'projects': rows})
+        if project_id and project_id.isdigit():
+            project = get_object_or_404(Project, pk=int(project_id), organization_id=pk)
+            from iam.models import IamUnitMember, IamUnitProjectLink
+            from iam.roles import is_org_admin
+            from projects.models import ProjectMember
+
+            direct_ids = set(
+                ProjectMember.objects.filter(project=project, enabled=True).values_list('user_id', flat=True)
+            )
+            from organizations.models import OrganizationMember
+
+            admin_ids = set(
+                OrganizationMember.objects.filter(
+                    organization_id=pk, role='admin', deleted_at__isnull=True, approved_at__isnull=False
+                ).values_list('user_id', flat=True)
+            ) | set(User.objects.filter(is_superuser=True).values_list('id', flat=True))
+            unit_member_rows = (
+                IamUnitMember.objects.filter(unit__organization_id=pk)
+                .select_related('unit')
+                .values_list('user_id', 'unit__path')
+            )
+            link_rows = list(
+                IamUnitProjectLink.objects.filter(project=project).select_related('unit').values_list('unit__path')
+            )
+            linked_paths = [row[0] for row in link_rows]
+            users = {}
+            for uid, member_path in unit_member_rows:
+                grants = [
+                    {'member_path': member_path, 'linked_path': lp, 'inherited': lp != member_path and lp.startswith(member_path + '/')}
+                    for lp in linked_paths
+                ]
+                if grants:
+                    users.setdefault(uid, {'units': [], 'direct': False})
+                    users[uid]['units'].extend(grants)
+            for uid in direct_ids:
+                users.setdefault(uid, {'units': [], 'direct': False})
+                users[uid]['direct'] = True
+            for uid in admin_ids:
+                users.setdefault(uid, {'units': [], 'direct': False})
+            user_pks = list(users)
+            email_by_pk = dict(User.objects.filter(pk__in=user_pks).values_list('pk', 'email'))
+            payload = [
+                {
+                    'user': uid,
+                    'email': email_by_pk.get(uid),
+                    'admin': uid in admin_ids,
+                    'direct': users[uid]['direct'],
+                    'units': sorted(users[uid]['units'], key=lambda row: (row['member_path'], row['linked_path'])),
+                }
+                for uid in sorted(users)
+            ]
+            return Response({'project': project.pk, 'users': payload})
+        raise ValidationError({'detail': '须提供 user 或 project 查询参数'})

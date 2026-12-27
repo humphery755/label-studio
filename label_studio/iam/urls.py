@@ -77,6 +77,9 @@ urlpatterns = [
         api.UnitMemberDetailAPI.as_view(),
         name='unit-member-detail',
     ),
+    # 审计与访问来源分解（Spec §5.6/§8）
+    path('api/iam/organizations/<int:pk>/audit/', api.OrgAuditAPI.as_view(), name='org-audit'),
+    path('api/iam/organizations/<int:pk>/access/', api.OrgAccessExplainAPI.as_view(), name='org-access-explain'),
     # OIDC 组织级登录（Spec §5.2）：发起与回调，回调后即建立会话
     path('oidc/<int:org_pk>/login/', oidc_views.IamOidcLoginView.as_view(), name='iam-oidc-login'),
     path('oidc/<int:org_pk>/callback/', oidc_views.IamOidcCallbackView.as_view(), name='iam-oidc-callback'),
