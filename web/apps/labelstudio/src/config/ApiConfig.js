@@ -34,6 +34,7 @@ export const API_CONFIG = {
     iamIdpClaimAdd: "POST:/iam/organizations/:pk/idp/claims",
     iamIdpClaimDelete: "DELETE:/iam/organizations/:pk/idp/claims/:rowId",
     iamIdpGroups: "/iam/organizations/:pk/idp/groups",
+    iamIdpGroupAdd: "POST:/iam/organizations/:pk/idp/groups",
     iamIdpGroupDelete: "DELETE:/iam/organizations/:pk/idp/groups/:rowId",
     iamUnits: "/iam/organizations/:pk/units",
     iamUnitSave: "PATCH:/iam/organizations/:pk/units/:unitId",

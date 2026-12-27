@@ -17,8 +17,23 @@ type IdpConfig = {
   scim_enabled: boolean;
 };
 
-type ClaimMapping = { id: number; claim_name: string; claim_value: string; role: string };
-type GroupMapping = { id: number; scim_group_display: string; project: number };
+type ClaimMapping = {
+  id: number;
+  claim_name: string;
+  claim_value: string;
+  role: string | null;
+  unit: number | null;
+  unit_path: string | null;
+};
+type GroupMapping = {
+  id: number;
+  scim_group_display: string;
+  external_id: string | null;
+  project: number | null;
+  unit: number | null;
+  unit_path: string | null;
+};
+type OrgUnitRow = { id: number; name: string; path: string };
 
 export const IdpSettingsPage = () => {
   const toast = useToast();
@@ -41,6 +56,12 @@ export const IdpSettingsPage = () => {
   const groups = useQuery({
     queryKey: ["iam", "idp-groups", organizationId],
     queryFn: () => getApiInstance().invoke("iamIdpGroups", { pk: organizationId }) as Promise<GroupMapping[]>,
+    enabled: organizationId != null,
+  });
+
+  const units = useQuery({
+    queryKey: ["iam", "units", organizationId],
+    queryFn: () => getApiInstance().invoke("iamUnits", { pk: organizationId }) as Promise<OrgUnitRow[]>,
     enabled: organizationId != null,
   });
 
@@ -74,9 +95,18 @@ export const IdpSettingsPage = () => {
   });
 
   const addClaim = useMutation({
-    mutationFn: (body: { claim_name: string; claim_value: string; role: string }) =>
+    mutationFn: (body: { claim_name: string; claim_value: string; role?: string; unit?: number }) =>
       getApiInstance().invoke("iamIdpClaimAdd", { pk: organizationId }, { body }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["iam", "idp-claims", organizationId] }),
+  });
+
+  const addGroupMapping = useMutation({
+    mutationFn: (body: { scim_group_display: string; project?: number; unit?: number }) =>
+      getApiInstance().invoke("iamIdpGroupAdd", { pk: organizationId }, { body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["iam", "idp-groups", organizationId] });
+      setGroupDraft({ scim_group_display: "", target_kind: "unit", target: "" });
+    },
   });
 
   const removeRow = useMutation({
@@ -90,7 +120,17 @@ export const IdpSettingsPage = () => {
     },
   });
 
-  const [claimDraft, setClaimDraft] = useState({ claim_name: "groups", claim_value: "", role: "admin" });
+  const [claimDraft, setClaimDraft] = useState({
+    claim_name: "groups",
+    claim_value: "",
+    role: "admin",
+    unit: "",
+  });
+  const [groupDraft, setGroupDraft] = useState<{ scim_group_display: string; target_kind: "unit" | "project"; target: string }>({
+    scim_group_display: "",
+    target_kind: "unit",
+    target: "",
+  });
 
   if (organizationId == null) return null;
 
@@ -148,7 +188,9 @@ export const IdpSettingsPage = () => {
       </form>
 
       <h3>角色映射</h3>
-      <p className={styles.hint}>IdP claim 命中映射时授予对应角色；未命中走默认角色。</p>
+      <p className={styles.hint}>
+        IdP claim 命中映射时授予角色或加入部门（两者至少填一）；未命中走默认角色。
+      </p>
       <div className={styles.row}>
         <Input
           placeholder="claim 名（如 groups）"
@@ -164,12 +206,36 @@ export const IdpSettingsPage = () => {
             setClaimDraft((c) => ({ ...c, claim_value: e.target.value }))
           }
         />
+        <Select
+          label="角色（可选）"
+          value={claimDraft.role}
+          options={[
+            { value: "none", label: "不映射角色" },
+            { value: "admin", label: "管理员" },
+            { value: "annotator", label: "标注员" },
+          ]}
+          onChange={(v: string) => setClaimDraft((c) => ({ ...c, role: v === "none" ? "" : v }))}
+        />
+        <Select
+          label="部门（可选）"
+          value={claimDraft.unit}
+          options={[
+            { value: "", label: "不映射部门" },
+            ...(units.data ?? []).map((unit) => ({ value: String(unit.id), label: unit.path })),
+          ]}
+          onChange={(v: string) => setClaimDraft((c) => ({ ...c, unit: v }))}
+        />
         <Button
           variant="primary"
           onClick={() => {
-            if (claimDraft.claim_name && claimDraft.claim_value) {
-              addClaim.mutate(claimDraft);
-              setClaimDraft({ claim_name: claimDraft.claim_name, claim_value: "", role: "admin" });
+            if (claimDraft.claim_name && claimDraft.claim_value && (claimDraft.role || claimDraft.unit)) {
+              addClaim.mutate({
+                claim_name: claimDraft.claim_name,
+                claim_value: claimDraft.claim_value,
+                ...(claimDraft.role ? { role: claimDraft.role } : {}),
+                ...(claimDraft.unit ? { unit: Number(claimDraft.unit) } : {}),
+              });
+              setClaimDraft({ claim_name: claimDraft.claim_name, claim_value: "", role: "admin", unit: "" });
             }
           }}
         >
@@ -179,7 +245,9 @@ export const IdpSettingsPage = () => {
       {(claims.data ?? []).map((row) => (
         <div key={row.id} className={styles.listRow}>
           <span>
-            {row.claim_name} = {row.claim_value} → {row.role === "admin" ? "管理员" : "标注员"}
+            {row.claim_name} = {row.claim_value} →{" "}
+            {row.role === "admin" ? "管理员" : row.role === "annotator" ? "标注员" : ""}
+            {row.unit_path ? ` 部门 ${row.unit_path}` : ""}
           </span>
           <Button variant="ghost" onClick={() => removeRow.mutate({ kind: "claim", rowId: row.id })}>
             移除
@@ -188,11 +256,64 @@ export const IdpSettingsPage = () => {
       ))}
 
       <h3>SCIM 组映射</h3>
-      <p className={styles.hint}>IdP 推送的 SCIM 组成员将自动加入对应项目（需先在服务器生成 SCIM token）。</p>
+      <p className={styles.hint}>
+        IdP 推送的 SCIM 组成员将自动加入目标（项目成员或部门成员，二选一）；需先在服务器生成 SCIM token。
+      </p>
+      <div className={styles.row}>
+        <Input
+          placeholder="SCIM 组名"
+          value={groupDraft.scim_group_display}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+            setGroupDraft((g) => ({ ...g, scim_group_display: e.target.value }))
+          }
+        />
+        <Select
+          label="目标类型"
+          value={groupDraft.target_kind}
+          options={[
+            { value: "unit", label: "部门" },
+            { value: "project", label: "项目" },
+          ]}
+          onChange={(v: string) => setGroupDraft((g) => ({ ...g, target_kind: v as "unit" | "project", target: "" }))}
+        />
+        {groupDraft.target_kind === "unit" ? (
+          <Select
+            label="部门"
+            value={groupDraft.target}
+            options={(units.data ?? []).map((unit) => ({ value: String(unit.id), label: unit.path }))}
+            onChange={(v: string) => setGroupDraft((g) => ({ ...g, target: v }))}
+          />
+        ) : (
+          <Input
+            placeholder="项目 id"
+            value={groupDraft.target}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+              setGroupDraft((g) => ({ ...g, target: e.target.value }))
+            }
+          />
+        )}
+        <Button
+          variant="primary"
+          disabled={!groupDraft.scim_group_display.trim() || !groupDraft.target}
+          onClick={() => {
+            const display = groupDraft.scim_group_display.trim();
+            if (!display || !groupDraft.target) return;
+            addGroupMapping.mutate({
+              scim_group_display: display,
+              ...(groupDraft.target_kind === "unit"
+                ? { unit: Number(groupDraft.target) }
+                : { project: Number(groupDraft.target) }),
+            });
+          }}
+        >
+          添加组映射
+        </Button>
+      </div>
       {(groups.data ?? []).map((row) => (
         <div key={row.id} className={styles.listRow}>
           <span>
-            组「{row.scim_group_display}」→ 项目 #{row.project}
+            组「{row.scim_group_display}」→{" "}
+            {row.unit_path ? `部门 ${row.unit_path}` : row.project ? `项目 #${row.project}` : "未映射"}
           </span>
           <Button variant="ghost" onClick={() => removeRow.mutate({ kind: "group", rowId: row.id })}>
             移除
