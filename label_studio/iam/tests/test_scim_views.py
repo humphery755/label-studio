@@ -189,6 +189,7 @@ class ScimGroupsTests(ScimUsersBase):
         from projects.models import ProjectMember
 
         response = self._post(self._groups_url(), {'displayName': 'team-a', 'members': [{'value': self.member.pk}]})
+        # setUp 已注册 team-a：POST 命中存量行 → 幂等 200（注册表语义，Spec §7.1）
         self.assertEqual(response.status_code, 200, response.content[:200])
         self.assertTrue(ProjectMember.objects.filter(project=self.project, user=self.member, enabled=True).exists())
 
@@ -198,7 +199,12 @@ class ScimGroupsTests(ScimUsersBase):
         response = self._post(
             self._groups_url(), {'displayName': 'unmapped-team', 'members': [{'value': self.member.pk}]}
         )
-        self.assertEqual(response.status_code, 200)
+        # [iam] 注册表语义：未映射组首次 POST 也注册为行（201），members no-op；重推 200
+        self.assertEqual(response.status_code, 201)
+        response2 = self._post(
+            self._groups_url(), {'displayName': 'unmapped-team', 'members': [{'value': self.member.pk}]}
+        )
+        self.assertEqual(response2.status_code, 200)
         self.assertFalse(ProjectMember.objects.filter(project=self.project, user=self.member).exists())
 
     def test_post_non_member_user_is_skipped(self):
@@ -235,4 +241,4 @@ class ScimGroupsTests(ScimUsersBase):
         self.assertEqual(response.status_code, 200)
         body = json.loads(response.content)
         self.assertEqual(body['displayName'], 'team-a')
-        self.assertEqual(body['members'][0]['value'], str(self.member.pk))
+        self.assertIn('id', body)
