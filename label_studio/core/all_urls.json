@@ -150,6 +150,120 @@
         "decorators": ""
     },
     {
+        "url": "/api/iam/organizations/<int:pk>/idp/",
+        "module": "iam.api.OrganizationIdpAPI",
+        "name": "iam:idp-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/idp/claims/",
+        "module": "iam.api.IdpClaimMappingsAPI",
+        "name": "iam:idp-claims",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/idp/claims/<int:row_id>/",
+        "module": "iam.api.IdpClaimMappingDetailAPI",
+        "name": "iam:idp-claim-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/idp/groups/",
+        "module": "iam.api.IdpGroupMappingsAPI",
+        "name": "iam:idp-group-mappings",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/idp/groups/<int:row_id>/",
+        "module": "iam.api.IdpGroupMappingDetailAPI",
+        "name": "iam:idp-group-mapping-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/",
+        "module": "iam.api.OrgUnitsAPI",
+        "name": "iam:org-units",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/<int:unit_id>/",
+        "module": "iam.api.OrgUnitDetailAPI",
+        "name": "iam:org-unit-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/<int:unit_id>/projects/",
+        "module": "iam.api.UnitProjectsAPI",
+        "name": "iam:unit-projects",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/<int:unit_id>/projects/<int:project_id>/",
+        "module": "iam.api.UnitProjectDetailAPI",
+        "name": "iam:unit-project-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/<int:unit_id>/members/",
+        "module": "iam.api.UnitMembersAPI",
+        "name": "iam:unit-members",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/units/<int:unit_id>/members/<int:user_id>/",
+        "module": "iam.api.UnitMemberDetailAPI",
+        "name": "iam:unit-member-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/audit/",
+        "module": "iam.api.OrgAuditAPI",
+        "name": "iam:org-audit",
+        "decorators": ""
+    },
+    {
+        "url": "/api/iam/organizations/<int:pk>/access/",
+        "module": "iam.api.OrgAccessExplainAPI",
+        "name": "iam:org-access-explain",
+        "decorators": ""
+    },
+    {
+        "url": "/oidc/<int:org_pk>/login/",
+        "module": "iam.oidc_views.IamOidcLoginView",
+        "name": "iam:iam-oidc-login",
+        "decorators": ""
+    },
+    {
+        "url": "/oidc/<int:org_pk>/callback/",
+        "module": "iam.oidc_views.IamOidcCallbackView",
+        "name": "iam:iam-oidc-callback",
+        "decorators": ""
+    },
+    {
+        "url": "/scim/v2/Users/",
+        "module": "iam.scim_views.ScimUsersView",
+        "name": "iam:scim-users",
+        "decorators": ""
+    },
+    {
+        "url": "/scim/v2/Users/<int:user_id>/",
+        "module": "iam.scim_views.ScimUserDetailView",
+        "name": "iam:scim-user-detail",
+        "decorators": ""
+    },
+    {
+        "url": "/scim/v2/Groups/",
+        "module": "iam.scim_groups.ScimGroupsView",
+        "name": "iam:scim-groups",
+        "decorators": ""
+    },
+    {
+        "url": "/scim/v2/Groups/<str:display>/",
+        "module": "iam.scim_groups.ScimGroupsView",
+        "name": "iam:scim-group-detail",
+        "decorators": ""
+    },
+    {
         "url": "/projects/",
         "module": "projects.views.project_list",
         "name": "projects:project-index",
@@ -1765,6 +1879,78 @@
     },
     {
         "url": "/admin/core/asyncmigrationstatus/<path:object_id>/",
+        "module": "django.views.generic.base.RedirectView",
+        "name": "",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/",
+        "module": "django.contrib.admin.options.changelist_view",
+        "name": "admin:iam_iamidentityprovider_changelist",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/add/",
+        "module": "django.contrib.admin.options.add_view",
+        "name": "admin:iam_iamidentityprovider_add",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/<path:object_id>/history/",
+        "module": "django.contrib.admin.options.history_view",
+        "name": "admin:iam_iamidentityprovider_history",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/<path:object_id>/delete/",
+        "module": "django.contrib.admin.options.delete_view",
+        "name": "admin:iam_iamidentityprovider_delete",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/<path:object_id>/change/",
+        "module": "django.contrib.admin.options.change_view",
+        "name": "admin:iam_iamidentityprovider_change",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamidentityprovider/<path:object_id>/",
+        "module": "django.views.generic.base.RedirectView",
+        "name": "",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/",
+        "module": "django.contrib.admin.options.changelist_view",
+        "name": "admin:iam_iamclaimrolemapping_changelist",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/add/",
+        "module": "django.contrib.admin.options.add_view",
+        "name": "admin:iam_iamclaimrolemapping_add",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/<path:object_id>/history/",
+        "module": "django.contrib.admin.options.history_view",
+        "name": "admin:iam_iamclaimrolemapping_history",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/<path:object_id>/delete/",
+        "module": "django.contrib.admin.options.delete_view",
+        "name": "admin:iam_iamclaimrolemapping_delete",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/<path:object_id>/change/",
+        "module": "django.contrib.admin.options.change_view",
+        "name": "admin:iam_iamclaimrolemapping_change",
+        "decorators": ""
+    },
+    {
+        "url": "/admin/iam/iamclaimrolemapping/<path:object_id>/",
         "module": "django.views.generic.base.RedirectView",
         "name": "",
         "decorators": ""
