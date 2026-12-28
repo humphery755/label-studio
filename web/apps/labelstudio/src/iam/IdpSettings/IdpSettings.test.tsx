@@ -1,12 +1,28 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { mock, spyOn } from "bun:test";
-import { describe, expect, test } from "bun:test";
-import * as core from "@humansignal/core";
-import * as auth from "@humansignal/core/providers/AuthProvider";
+import { mock } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
+import type * as core from "@humansignal/core";
+import type * as auth from "@humansignal/core/providers/AuthProvider";
 import { IdpSettingsPage } from "./IdpSettings";
 
 Element.prototype.scrollIntoView ??= () => {};
+
+declare const mockModule: (id: string, factory: () => unknown) => void;
+
+// [iam] 用 mockModule（模块注册表级）替代 spyOn：全量跑下 bun 的对象级 spyOn 会跨文件失效，
+// 组件闭包便走真 getApiInstance，经 preload 的 fetch mock（恒 200 "{}"）拿到 {} 使 .map 崩。
+// mockModule 由 preload 提供，afterEach 统一 resetMockState。
+const realCore = await import("@humansignal/core");
+const realAuth = await import("@humansignal/core/providers/AuthProvider");
+
+beforeEach(() => {
+  mockModule("@humansignal/core", () => ({
+    ...realCore,
+    getApiInstance: () => ({ invoke: undefined as never }),
+  }));
+  mockModule("@humansignal/core/providers/AuthProvider", () => ({ ...realAuth, useAuth: () => ({}) }));
+});
 
 const IDP_CONFIG = {
   id: 1,
@@ -28,8 +44,11 @@ describe("IdpSettingsPage", () => {
       if (method === "iamIdpGroups") return [{ id: 5, scim_group_display: "team-a", project: 7 }];
       return [];
     });
-    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
-    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+    mockModule("@humansignal/core", () => ({ ...realCore, getApiInstance: () => ({ invoke }) }));
+    mockModule("@humansignal/core/providers/AuthProvider", () => ({
+      ...realAuth,
+      useAuth: () => ({ user: { active_organization: 1 } }),
+    }));
 
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -48,8 +67,11 @@ describe("IdpSettingsPage", () => {
       if (method === "iamIdp") return null;
       return [];
     });
-    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
-    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+    mockModule("@humansignal/core", () => ({ ...realCore, getApiInstance: () => ({ invoke }) }));
+    mockModule("@humansignal/core/providers/AuthProvider", () => ({
+      ...realAuth,
+      useAuth: () => ({ user: { active_organization: 1 } }),
+    }));
 
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -62,8 +84,11 @@ describe("IdpSettingsPage", () => {
   });
 
   test("renders nothing without organization", () => {
-    spyOn(core, "getApiInstance").mockReturnValue({ invoke: mock(async () => ({})) } as never);
-    spyOn(auth, "useAuth").mockReturnValue({ user: {} } as never);
+    mockModule("@humansignal/core", () => ({
+      ...realCore,
+      getApiInstance: () => ({ invoke: mock(async () => ({})) }),
+    }));
+    mockModule("@humansignal/core/providers/AuthProvider", () => ({ ...realAuth, useAuth: () => ({ user: {} }) }));
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <IdpSettingsPage />
@@ -89,10 +114,13 @@ describe("IdpSettingsPage", () => {
           },
         ];
       if (method === "iamIdpGroups") return [];
-      return {};
+      return [];
     });
-    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
-    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+    mockModule("@humansignal/core", () => ({ ...realCore, getApiInstance: () => ({ invoke }) }));
+    mockModule("@humansignal/core/providers/AuthProvider", () => ({
+      ...realAuth,
+      useAuth: () => ({ user: { active_organization: 1 } }),
+    }));
 
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -108,13 +136,6 @@ describe("IdpSettingsPage", () => {
     expect(document.body.textContent).toContain("不映射部门");
   });
 
-  spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
-
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <IdpSettingsPage />
-    </QueryClientProvider>,
-  );
   test("group mapping add form renders target selectors and unit rows", async () => {
     const invoke = mock(async (method: string) => {
       if (method === "iamIdp") return IDP_CONFIG;
@@ -127,8 +148,11 @@ describe("IdpSettingsPage", () => {
         ];
       return [];
     });
-    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
-    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+    mockModule("@humansignal/core", () => ({ ...realCore, getApiInstance: () => ({ invoke }) }));
+    mockModule("@humansignal/core/providers/AuthProvider", () => ({
+      ...realAuth,
+      useAuth: () => ({ user: { active_organization: 1 } }),
+    }));
 
     render(
       <QueryClientProvider client={new QueryClient()}>
