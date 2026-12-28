@@ -11,11 +11,10 @@ from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 if TYPE_CHECKING:
+    from iam.models import IamOrgUnit
     from organizations.models import Organization
     from projects.models import Project
     from users.models import User
-
-    from iam.models import IamOrgUnit
 
 
 def _clean_name(name: str) -> str:
@@ -55,7 +54,7 @@ def _rewrite_subtree(unit: 'IamOrgUnit', old_path: str, new_path: str) -> None:
         .values_list('pk', 'path')
     )
     for pk, path in rows:
-        IamOrgUnit.objects.filter(pk=pk).update(path=new_path + path[len(old_path):])
+        IamOrgUnit.objects.filter(pk=pk).update(path=new_path + path[len(old_path) :])
 
 
 @transaction.atomic
@@ -107,9 +106,10 @@ def delete_unit(unit: 'IamOrgUnit') -> None:
     from iam.models import IamClaimRoleMapping, IamScimGroupMapping
 
     # [iam] 定制点：组/claim 绑定守卫——SET_NULL 会让 claim 行 role 与 unit 皆空成死行
-    if IamScimGroupMapping.objects.filter(unit=unit).exists() or IamClaimRoleMapping.objects.filter(
-        unit=unit
-    ).exists():
+    if (
+        IamScimGroupMapping.objects.filter(unit=unit).exists()
+        or IamClaimRoleMapping.objects.filter(unit=unit).exists()
+    ):
         raise ValidationError('部门仍被 IdP 组或 claim 映射绑定，不能删除')
     unit.delete()
 
@@ -165,8 +165,9 @@ def explain_user_access(user: 'User', organization_id: int) -> list[dict]:
     from projects.models import ProjectMember
 
     direct_ids = set(
-        ProjectMember.objects.filter(project__organization_id=organization_id, user=user, enabled=True)
-        .values_list('project_id', flat=True)
+        ProjectMember.objects.filter(project__organization_id=organization_id, user=user, enabled=True).values_list(
+            'project_id', flat=True
+        )
     )
     members = list(
         IamUnitMember.objects.filter(user=user, unit__organization_id=organization_id)
@@ -182,7 +183,6 @@ def explain_user_access(user: 'User', organization_id: int) -> list[dict]:
             .select_related('unit')
             .values_list('project_id', 'unit__path', 'unit_id')
         )
-        member_by_unit = {row[1]: (row[0], row[2]) for row in members}
         for project_id, linked_path, linked_unit_id in links:
             for member_path, member_unit_id, source in members:
                 # 继承 = 挂载部门是成员部门的严格子孙（同部门挂载不算继承）
@@ -200,10 +200,7 @@ def explain_user_access(user: 'User', organization_id: int) -> list[dict]:
         {
             'project': pid,
             'direct': pid in direct_ids,
-            'units': sorted(
-                unit_explanations.get(pid, []), key=lambda row: (row['member_path'], row['linked_path'])
-            ),
+            'units': sorted(unit_explanations.get(pid, []), key=lambda row: (row['member_path'], row['linked_path'])),
         }
         for pid in sorted(project_ids)
     ]
-

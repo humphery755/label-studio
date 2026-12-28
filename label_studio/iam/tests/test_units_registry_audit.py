@@ -7,7 +7,6 @@ from iam.models import (
     IamAuditEvent,
     IamClaimRoleMapping,
     IamIdentityProvider,
-    IamOrgUnit,
     IamScimGroupMapping,
 )
 from iam.units import create_unit, delete_unit
@@ -34,9 +33,7 @@ class GroupRegistryModelTests(TestCase):
 
     def test_unit_target_f(self) -> None:
         unit = create_unit(self.org, '交付部')
-        row = IamScimGroupMapping.objects.create(
-            idp=self.idp, scim_group_display='grp', unit=unit, external_id='e1'
-        )
+        row = IamScimGroupMapping.objects.create(idp=self.idp, scim_group_display='grp', unit=unit, external_id='e1')
         self.assertEqual(row.unit, unit)
         self.assertEqual(str(row), 'grp → unit#1')
 
@@ -65,7 +62,9 @@ class ClaimUnitMappingTests(TestCase):
 class DeleteUnitGuardTests(TestCase):
     def test_delete_with_group_binding_rejected(self) -> None:
         org = OrganizationFactory()
-        idp = IamIdentityProvider.objects.create(organization=org, discovery_url='https://x.example.com/w', client_id='c')
+        idp = IamIdentityProvider.objects.create(
+            organization=org, discovery_url='https://x.example.com/w', client_id='c'
+        )
         unit = create_unit(org, '交付部')
         IamScimGroupMapping.objects.create(idp=idp, scim_group_display='grp', unit=unit)
         with self.assertRaises(ValidationError):
@@ -73,11 +72,11 @@ class DeleteUnitGuardTests(TestCase):
 
     def test_delete_with_claim_binding_rejected(self) -> None:
         org = OrganizationFactory()
-        idp = IamIdentityProvider.objects.create(organization=org, discovery_url='https://x.example.com/w', client_id='c')
-        unit = create_unit(org, '交付部')
-        IamClaimRoleMapping.objects.create(
-            idp=idp, claim_name='groups', claim_value='dept-a', role='admin', unit=unit
+        idp = IamIdentityProvider.objects.create(
+            organization=org, discovery_url='https://x.example.com/w', client_id='c'
         )
+        unit = create_unit(org, '交付部')
+        IamClaimRoleMapping.objects.create(idp=idp, claim_name='groups', claim_value='dept-a', role='admin', unit=unit)
         with self.assertRaises(ValidationError):
             delete_unit(unit)
 
@@ -100,7 +99,5 @@ class AuditEventModelTests(TestCase):
             record(org.pk, 'unit_create', source='manual', rule=f'r{i}')
         asc = list(IamAuditEvent.objects.filter(organization=org).values_list('pk', flat=True))
         self.assertEqual(asc, sorted(asc))
-        desc = list(
-            IamAuditEvent.objects.filter(organization=org).order_by('-pk').values_list('pk', flat=True)
-        )
+        desc = list(IamAuditEvent.objects.filter(organization=org).order_by('-pk').values_list('pk', flat=True))
         self.assertEqual(desc, sorted(desc, reverse=True))

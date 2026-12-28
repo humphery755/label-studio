@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from iam.models import IamIdentityProvider
+    from iam.models import IamClaimRoleMapping, IamIdentityProvider
     from users.models import User
 
 
@@ -56,7 +56,7 @@ def _sync_units(idp: 'IamIdentityProvider', claims: dict, user: 'User') -> dict:
     hit_unit_ids: set[int] = set()
     for row in rows:
         if claim_matches(claims, row):
-            member, created = IamUnitMember.objects.get_or_create(
+            _, created = IamUnitMember.objects.get_or_create(
                 unit_id=row.unit_id, user=user, defaults={'source': RoleSource.OIDC}
             )
             hit_unit_ids.add(row.unit_id)
@@ -67,9 +67,7 @@ def _sync_units(idp: 'IamIdentityProvider', claims: dict, user: 'User') -> dict:
         if row.unit_id in hit_unit_ids:
             continue
         if row.claim_name in claims:
-            member = IamUnitMember.objects.filter(
-                unit_id=row.unit_id, user=user, source=RoleSource.OIDC
-            ).first()
+            member = IamUnitMember.objects.filter(unit_id=row.unit_id, user=user, source=RoleSource.OIDC).first()
             if member is not None:
                 removed.append(row.unit.path)
                 member.delete()
@@ -113,10 +111,14 @@ def provision_oidc_user(userinfo: dict, idp: 'IamIdentityProvider') -> 'tuple[Us
         user_id=user.pk,
         idp_id=idp.pk,
         rule=f'email={email}',
-        detail={'created': created, 'role': resolve_role(idp, userinfo), **{
-            'joined_units': unit_effect['joined'],
-            'removed_units': unit_effect['removed'],
-        }},
+        detail={
+            'created': created,
+            'role': resolve_role(idp, userinfo),
+            **{
+                'joined_units': unit_effect['joined'],
+                'removed_units': unit_effect['removed'],
+            },
+        },
     )
     if user.active_organization_id is None:
         user.active_organization = idp.organization

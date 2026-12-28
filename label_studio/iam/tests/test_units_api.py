@@ -1,7 +1,7 @@
 """部门管理 API：CRUD、项目挂载、成员（Spec §8）。"""
 
 from django.urls import reverse
-from iam.models import IamOrgUnit, IamUnitMember, IamUnitProjectLink
+from iam.models import IamUnitMember, IamUnitProjectLink
 from iam.tests.utils import set_member
 from iam.units import create_unit
 from organizations.tests.factories import OrganizationFactory
@@ -78,9 +78,7 @@ class UnitProjectsApiTests(APITestCase):
         self.other_org = OrganizationFactory()
 
     def _url(self, name, **kwargs):
-        return reverse(
-            f'iam:{name}', kwargs={'pk': self.org.pk, 'unit_id': self.unit.pk, **kwargs}
-        )
+        return reverse(f'iam:{name}', kwargs={'pk': self.org.pk, 'unit_id': self.unit.pk, **kwargs})
 
     def test_link_list_unlink(self) -> None:
         self.client.force_authenticate(self.admin)

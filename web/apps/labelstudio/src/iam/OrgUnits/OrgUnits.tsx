@@ -1,6 +1,6 @@
 import { getApiInstance } from "@humansignal/core";
 import { Button, Input, useToast } from "@humansignal/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAuth } from "@humansignal/core/providers/AuthProvider";
 import styles from "./OrgUnits.module.css";
@@ -38,9 +38,7 @@ export const OrgUnitsPage = () => {
   const unitMembers = useQuery({
     queryKey: ["iam", "unit-members", expanded],
     queryFn: () =>
-      getApiInstance().invoke("iamUnitMembers", { pk: organizationId, unitId: expanded }) as Promise<
-        UnitMemberRow[]
-      >,
+      getApiInstance().invoke("iamUnitMembers", { pk: organizationId, unitId: expanded }) as Promise<UnitMemberRow[]>,
     enabled: expanded != null,
   });
 
@@ -51,8 +49,7 @@ export const OrgUnitsPage = () => {
   });
 
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["iam", "units", organizationId] });
-  const invalidateMembers = () =>
-    void queryClient.invalidateQueries({ queryKey: ["iam", "unit-members", expanded] });
+  const invalidateMembers = () => void queryClient.invalidateQueries({ queryKey: ["iam", "unit-members", expanded] });
 
   const run = async (action: () => Promise<unknown>, after?: () => void) => {
     try {
@@ -82,15 +79,9 @@ export const OrgUnitsPage = () => {
       },
     );
   const rename = (unitId: number, name: string) =>
-    run(
-      () => getApiInstance().invoke("iamUnitSave", { pk: organizationId, unitId }, { body: { name } }),
-      invalidate,
-    );
+    run(() => getApiInstance().invoke("iamUnitSave", { pk: organizationId, unitId }, { body: { name } }), invalidate);
   const move = (unitId: number, parent: number | null) =>
-    run(
-      () => getApiInstance().invoke("iamUnitSave", { pk: organizationId, unitId }, { body: { parent } }),
-      invalidate,
-    );
+    run(() => getApiInstance().invoke("iamUnitSave", { pk: organizationId, unitId }, { body: { parent } }), invalidate);
   const remove = (unitId: number) =>
     run(() => getApiInstance().invoke("iamUnitDelete", { pk: organizationId, unitId }), invalidate);
   const linkProject = (unitId: number, project: number) =>
@@ -99,10 +90,7 @@ export const OrgUnitsPage = () => {
       invalidate,
     );
   const unlinkProject = (unitId: number, projectId: number) =>
-    run(
-      () => getApiInstance().invoke("iamUnitProjectDelete", { pk: organizationId, unitId, projectId }),
-      invalidate,
-    );
+    run(() => getApiInstance().invoke("iamUnitProjectDelete", { pk: organizationId, unitId, projectId }), invalidate);
   const addMember = (unitId: number, userId: number) =>
     run(
       () => getApiInstance().invoke("iamUnitMembers", { pk: organizationId, unitId }, { body: { user_id: userId } }),

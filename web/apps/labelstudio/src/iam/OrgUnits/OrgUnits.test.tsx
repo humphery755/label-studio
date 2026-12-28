@@ -56,11 +56,7 @@ describe("OrgUnitsPage", () => {
     fireEvent.click(screen.getByText("创建子部门"));
 
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith(
-        "iamUnits",
-        { pk: 1 },
-        { body: { name: "三科", parent: 1 } },
-      ),
+      expect(invoke).toHaveBeenCalledWith("iamUnits", { pk: 1 }, { body: { name: "三科", parent: 1 } }),
     );
   });
 

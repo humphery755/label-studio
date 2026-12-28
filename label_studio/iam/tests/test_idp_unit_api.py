@@ -1,7 +1,7 @@
 """IdpClaims/IdpGroups API 的 unit 目标扩展（Spec §8 末段）。"""
 
 from django.urls import reverse
-from iam.models import IamClaimRoleMapping, IamIdentityProvider, IamScimGroupMapping
+from iam.models import IamIdentityProvider
 from iam.tests.utils import set_member
 from iam.units import create_unit
 from organizations.tests.factories import OrganizationFactory
@@ -37,9 +37,7 @@ class IdpClaimUnitApiTests(APITestCase):
         self.assertEqual(listing[0]['unit_path'], '/交付部')
 
     def test_claim_role_and_unit_both_empty_rejected(self) -> None:
-        response = self.client.post(
-            self._url(), {'claim_name': 'groups', 'claim_value': 'x'}, format='json'
-        )
+        response = self.client.post(self._url(), {'claim_name': 'groups', 'claim_value': 'x'}, format='json')
         self.assertEqual(response.status_code, 400, response.content[:300])
 
     def test_claim_unit_cross_org_rejected(self) -> None:

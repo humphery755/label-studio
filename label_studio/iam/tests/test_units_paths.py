@@ -1,8 +1,8 @@
 """units.py 路径维护：建/改名/移动/删除与守卫（Spec §5.1）。"""
 
 from django.test import TestCase
-from iam.units import create_unit, delete_unit, move_unit, rename_unit
 from iam.models import IamOrgUnit, IamUnitMember
+from iam.units import create_unit, delete_unit, move_unit, rename_unit
 from organizations.tests.factories import OrganizationFactory
 from rest_framework.exceptions import ValidationError
 from users.tests.factories import UserFactory

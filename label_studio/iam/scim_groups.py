@@ -4,12 +4,12 @@
 寻址解析稳定键优先：externalId → 我方 pk → displayName（向后兼容）。
 """
 
+from urllib.parse import unquote
+
 from django.http import HttpResponse, JsonResponse
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
-from urllib.parse import unquote
-
 from iam.scim_utils import read_json_body, scim_error
 from iam.scim_views import _authenticate, _load_user
 
@@ -133,9 +133,7 @@ class ScimGroupsView(View):
         if created:
             from iam.models import IamScimGroupMapping
 
-            row = IamScimGroupMapping.objects.create(
-                idp=idp, scim_group_display=display, external_id=external_id
-            )
+            row = IamScimGroupMapping.objects.create(idp=idp, scim_group_display=display, external_id=external_id)
         else:
             renamed = _rename_display(idp, row, display)
             if renamed is not None:

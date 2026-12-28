@@ -26,3 +26,5 @@
 - **租户（组织）创建 runbook**：`Organization.created_by` 是 OneToOne，第二个租户起不要填它——超级用户在 Django admin 建 Organization（`created_by` 留空）→ `iam_promote <email> --org <pk>` 设首个管理员。组织的兜底保护是「最后一名管理员不可降级/移除」。
 - **迁移语义**：`organizations/0009` 把存量未删除成员全部置为 `admin` + 已批准（零行为突变）——上线后按需用管理界面逐个降级。
 - **关键行为**：新注册（含邀请链接注册）一律待批准；标注员只看到被分配的项目、只能改自己的标注；管理类 API（建项目/存储/ML/webhook/导出/成员管理）仅组织管理员；跨组织对象按「对象所在组织」判定。
+- **部门层级（Org Units，2026-12-28 落地）**：`IamOrgUnit` 物化路径树（`path` 如 `/交付部/一科`，rename/move 事务内前缀重写，禁 SQL Replace）；annotator 可见 = 直接 ProjectMember ∪ 部门子树继承（判定在 `iam/units.py`，接入点仅 `iam/access.py` + `iam/mixins.py` 两处，`or` 必须嵌在活动成员资格子句内——放外层是授权洞）；SCIM 组行是注册表（externalId→pk→displayName 稳定键寻址，displayName 变更自动跟随、撞名 409，POST 新建 201/重推 200）；claim 行可指部门（登录时 join/demote，claim 名缺席不 demote）；`IamUnitMember.source` 三源（scim/oidc/manual，SCIM Remove 只删 scim 行）；审计 `IamAuditEvent` 落全部供给/管理变更，explain API（`/api/iam/organizations/<pk>/access/?user=|?project=`）现算来源分解。设计 `docs/superpowers/specs/2026-12-27-iam-org-units-design.md`。
+- **根级 /settings 路由不存在**：Settings 是**项目级**页签（`/projects/<pid>/settings/*`，Django 容器路由 `projects:project-settings`）——管理页面 URL 都以项目 id 开头；e2e 访问管理页须先 `/api/projects/` 拿 pk。

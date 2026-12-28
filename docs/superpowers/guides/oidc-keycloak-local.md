@@ -41,3 +41,11 @@ docker run -d --name ls-keycloak -p 8180:8080 \
 3. 在 Keycloak 加/停用用户 → 本平台成员列表应自动出现/软删
 
 （Keycloak 的 SCIM client 功能随版本变化；也可用 curl 直接打 `/scim/v2/Users` 验证端点契约。）
+
+## 部门映射（Org Units）验证
+
+部门树本身与 IdP 无关：先在项目 Settings → 组织结构页建好部门（如 交付部/一科/二科）并挂载项目。
+
+- **SCIM 组→部门**：项目 Settings → SSO 的「SCIM 组映射」添加组名 → 目标选「部门」。IdP 推送组成员后，组织结构页对应部门的成员出现（来源=scim）；IdP 侧把组改名再推（displayName 变化）→ 本平台注册行显示名自动跟随，成员关系不断裂。
+- **OIDC claim→部门**：SSO 页「角色映射」添加 claim 行时「部门」选框选部门（如 groups=dept-a → 交付部）。用户登录后自动加入该部门；IdP 挪组（claim 值变化）→ 登录后旧部门行移除、新部门行加入。注意：claim 值改名（如 Keycloak 路径改名）会失配——无稳定 ID 可寻址，属已知局限。
+- **逐级审计**：项目 Settings → 访问审计页可看全部供给/管理事件（user/source 过滤）；「访问分解」输入用户 id → 逐项目列出 直接成员 / 本部门 / 继承自（父部门路径）三种来源。

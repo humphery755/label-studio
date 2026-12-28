@@ -8,8 +8,8 @@ from iam.models import IamAuditEvent, IamUnitMember, IamUnitProjectLink
 from iam.tests.utils import set_member
 from iam.units import create_unit
 from organizations.tests.factories import OrganizationFactory
-from projects.tests.factories import ProjectFactory
 from projects.models import ProjectMember
+from projects.tests.factories import ProjectFactory
 from rest_framework.test import APITestCase
 from users.tests.factories import UserFactory
 
@@ -43,15 +43,16 @@ class ScimAuditLandingTests(APITestCase):
     def test_group_member_add_remove_audited(self) -> None:
         from iam.models import IamScimGroupMapping
 
-        IamScimGroupMapping.objects.create(
-            idp=self.idp, scim_group_display='dept', unit=self.unit, external_id='g1'
-        )
+        IamScimGroupMapping.objects.create(idp=self.idp, scim_group_display='dept', unit=self.unit, external_id='g1')
         member = UserFactory(email='grp@example.com', active_organization=self.org)
         set_member(member, self.org, role='annotator')
         add = self.client.patch(
             reverse('iam:scim-group-detail', kwargs={'display': 'dept'}),
             data=json.dumps(
-                {'displayName': 'dept', 'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}]}
+                {
+                    'displayName': 'dept',
+                    'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}],
+                }
             ),
             content_type='application/scim+json',
             HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
@@ -64,15 +65,16 @@ class ScimAuditLandingTests(APITestCase):
         remove = self.client.patch(
             reverse('iam:scim-group-detail', kwargs={'display': 'dept'}),
             data=json.dumps(
-                {'displayName': 'dept', 'Operations': [{'op': 'remove', 'path': 'members', 'value': [{'value': member.pk}]}]}
+                {
+                    'displayName': 'dept',
+                    'Operations': [{'op': 'remove', 'path': 'members', 'value': [{'value': member.pk}]}],
+                }
             ),
             content_type='application/scim+json',
             HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
         )
         self.assertEqual(remove.status_code, 204)
-        self.assertTrue(
-            IamAuditEvent.objects.filter(organization=self.org, event='scim_group_member_remove').exists()
-        )
+        self.assertTrue(IamAuditEvent.objects.filter(organization=self.org, event='scim_group_member_remove').exists())
 
     def test_group_rename_audited(self) -> None:
         self.client.post(
@@ -103,9 +105,7 @@ class OidcLoginAuditTests(APITestCase):
             organization=org, discovery_url='https://x.example.com/w', client_id='c'
         )
         unit = create_unit(org, '交付部')
-        IamClaimRoleMapping.objects.create(
-            idp=idp, claim_name='groups', claim_value='dept-a', role='admin', unit=unit
-        )
+        IamClaimRoleMapping.objects.create(idp=idp, claim_name='groups', claim_value='dept-a', role='admin', unit=unit)
         provision_oidc_user({'email': 'login@example.com', 'groups': ['dept-a']}, idp)
         row = IamAuditEvent.objects.get(organization=org, event='login_provision')
         self.assertEqual(row.source, 'oidc')
@@ -152,25 +152,19 @@ class ManualAuditLandingTests(APITestCase):
             reverse('iam:unit-members', kwargs={'pk': self.org.pk, 'unit_id': unit.pk}), {'user_id': user.pk}
         )
         self.assertEqual(added.status_code, 201)
-        self.assertTrue(
-            IamAuditEvent.objects.filter(organization=self.org, event='unit_project_link').exists()
-        )
-        self.assertTrue(
-            IamAuditEvent.objects.filter(organization=self.org, event='unit_member_add').exists()
-        )
+        self.assertTrue(IamAuditEvent.objects.filter(organization=self.org, event='unit_project_link').exists())
+        self.assertTrue(IamAuditEvent.objects.filter(organization=self.org, event='unit_member_add').exists())
 
         self.client.delete(
             reverse('iam:unit-member-detail', kwargs={'pk': self.org.pk, 'unit_id': unit.pk, 'user_id': user.pk})
         )
         self.client.delete(
-            reverse('iam:unit-project-detail', kwargs={'pk': self.org.pk, 'unit_id': unit.pk, 'project_id': project.pk})
+            reverse(
+                'iam:unit-project-detail', kwargs={'pk': self.org.pk, 'unit_id': unit.pk, 'project_id': project.pk}
+            )
         )
-        self.assertTrue(
-            IamAuditEvent.objects.filter(organization=self.org, event='unit_member_remove').exists()
-        )
-        self.assertTrue(
-            IamAuditEvent.objects.filter(organization=self.org, event='unit_project_unlink').exists()
-        )
+        self.assertTrue(IamAuditEvent.objects.filter(organization=self.org, event='unit_member_remove').exists())
+        self.assertTrue(IamAuditEvent.objects.filter(organization=self.org, event='unit_project_unlink').exists())
 
 
 class AuditApiTests(APITestCase):
@@ -226,7 +220,7 @@ class AccessExplainApiTests(APITestCase):
         ProjectMember.objects.create(project=self.direct_project, user=self.annotator, enabled=True)
 
     def _url(self, query):
-        return f"{reverse('iam:org-access-explain', kwargs={'pk': self.org.pk})}?{query}"
+        return f'{reverse("iam:org-access-explain", kwargs={"pk": self.org.pk})}?{query}'
 
     def test_forward_user_explain(self) -> None:
         """正向：annotator ∈ 交付部 → 一科挂载项目为继承（inherited=True），直接项目 direct=True。"""
@@ -237,9 +231,10 @@ class AccessExplainApiTests(APITestCase):
         by_project = {row['project']: row for row in body['projects']}
         inherited = by_project[self.project.pk]
         self.assertFalse(inherited['direct'])
-        self.assertEqual(inherited['units'], [
-            {'member_path': '/交付部', 'linked_path': '/交付部/一科', 'inherited': True, 'source': 'manual'}
-        ])
+        self.assertEqual(
+            inherited['units'],
+            [{'member_path': '/交付部', 'linked_path': '/交付部/一科', 'inherited': True, 'source': 'manual'}],
+        )
         direct = by_project[self.direct_project.pk]
         self.assertTrue(direct['direct'])
         self.assertEqual(direct['units'], [])

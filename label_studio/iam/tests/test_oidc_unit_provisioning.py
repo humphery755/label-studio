@@ -10,9 +10,7 @@ from users.tests.factories import UserFactory
 
 
 def _idp(org):
-    return IamIdentityProvider.objects.create(
-        organization=org, discovery_url='https://x.example.com/w', client_id='c'
-    )
+    return IamIdentityProvider.objects.create(organization=org, discovery_url='https://x.example.com/w', client_id='c')
 
 
 class ClaimUnitProvisionTests(TestCase):
@@ -23,18 +21,14 @@ class ClaimUnitProvisionTests(TestCase):
         self.dept_b = create_unit(self.org, '研发部')
 
     def _claim_row(self, value, unit, role='admin'):
-        IamClaimRoleMapping.objects.create(
-            idp=self.idp, claim_name='groups', claim_value=value, role=role, unit=unit
-        )
+        IamClaimRoleMapping.objects.create(idp=self.idp, claim_name='groups', claim_value=value, role=role, unit=unit)
 
     def test_login_joins_claimed_unit(self) -> None:
         self._claim_row('dept-a', self.dept_a)
         userinfo = {'email': 'new@example.com', 'groups': ['dept-a']}
         user, created, effect = provision_oidc_user(userinfo, self.idp)
         self.assertTrue(created)
-        self.assertTrue(
-            IamUnitMember.objects.filter(unit=self.dept_a, user=user, source='oidc').exists()
-        )
+        self.assertTrue(IamUnitMember.objects.filter(unit=self.dept_a, user=user, source='oidc').exists())
         self.assertEqual(effect['joined'], ['/交付部'])
         self.assertEqual(effect['removed'], [])
 

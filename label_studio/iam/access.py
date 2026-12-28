@@ -32,10 +32,11 @@ def accessible_projects(user: 'User | AnonymousUser') -> 'QuerySet[Project]':
         return Project.objects.filter(organization=organization)
     # [iam] 定制点：annotator 可见 = 直接成员 ∪ 部门子树继承（Spec §6）
     from django.db.models import Q
-
     from iam.units import project_ids_for_user_via_units
 
     unit_ids = project_ids_for_user_via_units(user, organization.id)
-    return Project.objects.filter(organization=organization).filter(
-        Q(members__user=user, members__enabled=True) | Q(id__in=unit_ids)
-    ).distinct()
+    return (
+        Project.objects.filter(organization=organization)
+        .filter(Q(members__user=user, members__enabled=True) | Q(id__in=unit_ids))
+        .distinct()
+    )

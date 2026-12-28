@@ -126,7 +126,11 @@ export const IdpSettingsPage = () => {
     role: "admin",
     unit: "",
   });
-  const [groupDraft, setGroupDraft] = useState<{ scim_group_display: string; target_kind: "unit" | "project"; target: string }>({
+  const [groupDraft, setGroupDraft] = useState<{
+    scim_group_display: string;
+    target_kind: "unit" | "project";
+    target: string;
+  }>({
     scim_group_display: "",
     target_kind: "unit",
     target: "",
@@ -188,9 +192,7 @@ export const IdpSettingsPage = () => {
       </form>
 
       <h3>角色映射</h3>
-      <p className={styles.hint}>
-        IdP claim 命中映射时授予角色或加入部门（两者至少填一）；未命中走默认角色。
-      </p>
+      <p className={styles.hint}>IdP claim 命中映射时授予角色或加入部门（两者至少填一）；未命中走默认角色。</p>
       <div className={styles.row}>
         <Input
           placeholder="claim 名（如 groups）"

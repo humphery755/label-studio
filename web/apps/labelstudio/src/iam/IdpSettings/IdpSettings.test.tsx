@@ -108,13 +108,13 @@ describe("IdpSettingsPage", () => {
     expect(document.body.textContent).toContain("不映射部门");
   });
 
-    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+  spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
 
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <IdpSettingsPage />
-      </QueryClientProvider>,
-    );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <IdpSettingsPage />
+    </QueryClientProvider>,
+  );
   test("group mapping add form renders target selectors and unit rows", async () => {
     const invoke = mock(async (method: string) => {
       if (method === "iamIdp") return IDP_CONFIG;

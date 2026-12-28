@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, mock, spyOn } from "bun:test";
+import { beforeEach, mock, spyOn } from "bun:test";
 import { describe, expect, test } from "bun:test";
 import * as core from "@humansignal/core";
 import * as auth from "@humansignal/core/providers/AuthProvider";

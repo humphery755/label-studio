@@ -477,8 +477,12 @@ class OrgUnitDetailAPI(APIView):
             rename_unit(unit, data['name'])
             unit.refresh_from_db()
             record(
-                pk, 'unit_rename', source='manual', user_id=request.user.pk,
-                rule=f'{old_path} → {unit.path}', detail={'old': old_path, 'new': unit.path},
+                pk,
+                'unit_rename',
+                source='manual',
+                user_id=request.user.pk,
+                rule=f'{old_path} → {unit.path}',
+                detail={'old': old_path, 'new': unit.path},
             )
         if 'parent' in data:
             parent = None
@@ -488,8 +492,12 @@ class OrgUnitDetailAPI(APIView):
             move_unit(unit, parent)
             unit.refresh_from_db()
             record(
-                pk, 'unit_move', source='manual', user_id=request.user.pk,
-                rule=f'{old_path} → {unit.path}', detail={'old': old_path, 'new': unit.path},
+                pk,
+                'unit_move',
+                source='manual',
+                user_id=request.user.pk,
+                rule=f'{old_path} → {unit.path}',
+                detail={'old': old_path, 'new': unit.path},
             )
         unit.refresh_from_db()
         return Response(_unit_payload(unit))
@@ -530,8 +538,12 @@ class UnitProjectsAPI(APIView):
         from iam.audit import record
 
         record(
-            pk, 'unit_project_link', source='manual', user_id=request.user.pk,
-            rule=f'{unit.path} ↔ project#{project.pk}', detail={'unit': unit.path, 'project': project.pk},
+            pk,
+            'unit_project_link',
+            source='manual',
+            user_id=request.user.pk,
+            rule=f'{unit.path} ↔ project#{project.pk}',
+            detail={'unit': unit.path, 'project': project.pk},
         )
         return Response({'id': row.pk, 'project': row.project_id}, status=status.HTTP_201_CREATED)
 
@@ -547,7 +559,10 @@ class UnitProjectDetailAPI(APIView):
         from iam.audit import record
 
         record(
-            pk, 'unit_project_unlink', source='manual', user_id=request.user.pk,
+            pk,
+            'unit_project_unlink',
+            source='manual',
+            user_id=request.user.pk,
             rule=f'{unit.path} ⊘ project#{project_id}',
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -580,8 +595,12 @@ class UnitMembersAPI(APIView):
             from iam.audit import record
 
             record(
-                pk, 'unit_member_add', source='manual', user_id=user.pk,
-                rule=f'{user.email} → {unit.path}', detail={'unit': unit.path},
+                pk,
+                'unit_member_add',
+                source='manual',
+                user_id=user.pk,
+                rule=f'{user.email} → {unit.path}',
+                detail={'unit': unit.path},
             )
         return Response(payload, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -597,8 +616,12 @@ class UnitMemberDetailAPI(APIView):
         from iam.audit import record
 
         record(
-            pk, 'unit_member_remove', source='manual', user_id=user_id,
-            rule=f'user#{user_id} ⊘ {unit.path}', detail={'unit': unit.path},
+            pk,
+            'unit_member_remove',
+            source='manual',
+            user_id=user_id,
+            rule=f'user#{user_id} ⊘ {unit.path}',
+            detail={'unit': unit.path},
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -655,7 +678,6 @@ class OrgAccessExplainAPI(APIView):
     def get(self, request: Request, pk: int) -> Response:
         _assert_org_admin(request, pk)
         from iam.units import explain_user_access
-        from organizations.models import Organization
         from projects.models import Project
         from users.models import User
 
@@ -663,7 +685,6 @@ class OrgAccessExplainAPI(APIView):
         project_id = request.query_params.get('project')
         if user_id and user_id.isdigit():
             user = get_object_or_404(User, pk=int(user_id))
-            org = get_object_or_404(Organization, pk=pk)
             from iam.roles import is_org_admin
 
             is_admin = bool(user.is_superuser or is_org_admin(user, pk))
@@ -701,7 +722,11 @@ class OrgAccessExplainAPI(APIView):
             users = {}
             for uid, member_path in unit_member_rows:
                 grants = [
-                    {'member_path': member_path, 'linked_path': lp, 'inherited': lp != member_path and lp.startswith(member_path + '/')}
+                    {
+                        'member_path': member_path,
+                        'linked_path': lp,
+                        'inherited': lp != member_path and lp.startswith(member_path + '/'),
+                    }
                     for lp in linked_paths
                 ]
                 if grants:

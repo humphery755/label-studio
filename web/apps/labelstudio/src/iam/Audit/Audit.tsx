@@ -50,9 +50,7 @@ export const AuditPage = () => {
   const explain = useQuery({
     queryKey: ["iam", "access-explain", organizationId, explainUser],
     queryFn: () =>
-      getApiInstance().invoke("iamAccess", { pk: organizationId, user: Number(explainUser) }) as Promise<
-        AccessExplain
-      >,
+      getApiInstance().invoke("iamAccess", { pk: organizationId, user: Number(explainUser) }) as Promise<AccessExplain>,
     enabled: organizationId != null && explainUser.length > 0,
   });
 
@@ -64,9 +62,7 @@ export const AuditPage = () => {
   return (
     <div className={styles.page}>
       <h3>访问审计</h3>
-      <p className={styles.hint}>
-        供给与管理变更的历史记录（只增不改）；「访问分解」现算某用户当前的项目访问来源。
-      </p>
+      <p className={styles.hint}>供给与管理变更的历史记录（只增不改）；「访问分解」现算某用户当前的项目访问来源。</p>
 
       <div className={styles.filters}>
         <Select

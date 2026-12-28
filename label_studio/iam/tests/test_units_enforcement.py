@@ -8,8 +8,8 @@ from iam.units import create_unit
 from organizations.models import OrganizationMember
 from organizations.tests.factories import OrganizationFactory
 from projects.tests.factories import ProjectFactory
-from tasks.models import Task
 from rest_framework.test import APITestCase
+from tasks.models import Task
 from users.tests.factories import UserFactory
 
 
@@ -83,7 +83,6 @@ class UnitInheritanceEnforcementTests(APITestCase):
         """
         IamUnitMember.objects.create(unit=self.root, user=self.annotator, source='manual')
         from iam.access import accessible_projects
-
         from projects.functions.access import accessible_projects as upstream
 
         ids = set(accessible_projects(self.annotator).values_list('id', flat=True))

@@ -72,7 +72,7 @@ class ScimGroupRegistryTests(APITestCase):
         self.assertEqual(response.status_code, 409, response.content[:200])
 
     def test_patch_by_numeric_id_and_by_display_both_resolve(self) -> None:
-        created = self._post_groups({'displayName': 'g1', 'externalId': 'y1'}).json()
+        self._post_groups({'displayName': 'g1', 'externalId': 'y1'})
         row = IamScimGroupMapping.objects.get(idp=self.idp, external_id='y1')
         by_id = self._patch_groups(str(row.pk), {'displayName': 'g1', 'Operations': []})
         self.assertEqual(by_id.status_code, 204, by_id.content[:200])
@@ -94,7 +94,10 @@ class ScimGroupRegistryTests(APITestCase):
 
         added = self._patch_groups(
             'dept-grp',
-            {'displayName': 'dept-grp', 'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}]},
+            {
+                'displayName': 'dept-grp',
+                'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}],
+            },
         )
         self.assertEqual(added.status_code, 204, added.content[:300])
         from iam.models import IamUnitMember
@@ -108,14 +111,22 @@ class ScimGroupRegistryTests(APITestCase):
         IamUnitMember.objects.create(unit=unit, user=manual_user, source='manual')
         self._patch_groups(
             'dept-grp',
-            {'displayName': 'dept-grp', 'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': manual_user.pk}]}]},
+            {
+                'displayName': 'dept-grp',
+                'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': manual_user.pk}]}],
+            },
         )
         self.assertEqual(IamUnitMember.objects.get(unit=unit, user=manual_user).source, 'manual')
 
         # Remove 只删 scim 来源行：manual 保留
         removed = self._patch_groups(
             'dept-grp',
-            {'displayName': 'dept-grp', 'Operations': [{'op': 'remove', 'path': 'members', 'value': [{'value': member.pk}, {'value': manual_user.pk}]}]},
+            {
+                'displayName': 'dept-grp',
+                'Operations': [
+                    {'op': 'remove', 'path': 'members', 'value': [{'value': member.pk}, {'value': manual_user.pk}]}
+                ],
+            },
         )
         self.assertEqual(removed.status_code, 204, removed.content[:300])
         self.assertFalse(IamUnitMember.objects.filter(unit=unit, user=member).exists())
@@ -131,13 +142,19 @@ class ScimGroupRegistryTests(APITestCase):
 
         added = self._patch_groups(
             'cap-grp',
-            {'displayName': 'cap-grp', 'Operations': [{'op': 'Add', 'path': 'members', 'value': [{'value': member.pk}]}]},
+            {
+                'displayName': 'cap-grp',
+                'Operations': [{'op': 'Add', 'path': 'members', 'value': [{'value': member.pk}]}],
+            },
         )
         self.assertEqual(added.status_code, 204, added.content[:300])
         self.assertTrue(IamUnitMember.objects.filter(unit=unit, user=member, source='scim').exists())
         removed = self._patch_groups(
             'cap-grp',
-            {'displayName': 'cap-grp', 'Operations': [{'op': 'Remove', 'path': 'members', 'value': [{'value': member.pk}]}]},
+            {
+                'displayName': 'cap-grp',
+                'Operations': [{'op': 'Remove', 'path': 'members', 'value': [{'value': member.pk}]}],
+            },
         )
         self.assertEqual(removed.status_code, 204)
         self.assertFalse(IamUnitMember.objects.filter(unit=unit, user=member).exists())
@@ -149,6 +166,9 @@ class ScimGroupRegistryTests(APITestCase):
         set_member(member, self.org, role='annotator')
         response = self._patch_groups(
             'ignored-grp',
-            {'displayName': 'ignored-grp', 'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}]},
+            {
+                'displayName': 'ignored-grp',
+                'Operations': [{'op': 'add', 'path': 'members', 'value': [{'value': member.pk}]}],
+            },
         )
         self.assertEqual(response.status_code, 204, response.content[:300])
