@@ -698,20 +698,27 @@ class OrgAccessExplainAPI(APIView):
             project = get_object_or_404(Project, pk=int(project_id), organization_id=pk)
             from iam.models import IamUnitMember, IamUnitProjectLink
             from iam.roles import is_org_admin
+            from organizations.models import OrganizationMember
             from projects.models import ProjectMember
 
+            # 与 enforcement 同语义：仅活动成员（软删/未批准的陈旧行不构成访问，评审 I1）
+            active_user_ids = set(
+                OrganizationMember.objects.filter(
+                    organization_id=pk, deleted_at__isnull=True, approved_at__isnull=False
+                ).values_list('user_id', flat=True)
+            ) | set(User.objects.filter(is_superuser=True).values_list('id', flat=True))
             direct_ids = set(
-                ProjectMember.objects.filter(project=project, enabled=True).values_list('user_id', flat=True)
+                ProjectMember.objects.filter(project=project, enabled=True, user_id__in=active_user_ids)
+                .values_list('user_id', flat=True)
+                .distinct()
             )
-            from organizations.models import OrganizationMember
-
             admin_ids = set(
                 OrganizationMember.objects.filter(
                     organization_id=pk, role='admin', deleted_at__isnull=True, approved_at__isnull=False
                 ).values_list('user_id', flat=True)
             ) | set(User.objects.filter(is_superuser=True).values_list('id', flat=True))
             unit_member_rows = (
-                IamUnitMember.objects.filter(unit__organization_id=pk)
+                IamUnitMember.objects.filter(unit__organization_id=pk, user_id__in=active_user_ids)
                 .select_related('unit')
                 .values_list('user_id', 'unit__path')
             )

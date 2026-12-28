@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from iam.roles import has_active_membership
 from rest_framework.exceptions import ValidationError
 
 if TYPE_CHECKING:
@@ -160,10 +161,16 @@ def user_has_unit_access(user: 'User', project: 'Project') -> bool:
 
 
 def explain_user_access(user: 'User', organization_id: int) -> list[dict]:
-    """逐项目分解访问来源：direct（直接 ProjectMember）与部门链（member/linked 路径 + 是否继承）。"""
+    """逐项目分解访问来源：direct（直接 ProjectMember）与部门链（member/linked 路径 + 是否继承）。
+
+    与 enforcement 同语义：无活动成员资格的用户（软删/未批准）陈旧部门行不构成访问，
+    来源分解不得声称其有权限（评审 I1）。
+    """
     from iam.models import IamUnitMember, IamUnitProjectLink
     from projects.models import ProjectMember
 
+    if not has_active_membership(user, organization_id):
+        return []
     direct_ids = set(
         ProjectMember.objects.filter(project__organization_id=organization_id, user=user, enabled=True).values_list(
             'project_id', flat=True

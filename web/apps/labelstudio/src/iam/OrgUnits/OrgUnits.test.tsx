@@ -77,4 +77,34 @@ describe("OrgUnitsPage", () => {
     fireEvent.click(screen.getAllByText("删除")[2]);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("iamUnitDelete", { pk: 1, unitId: 3 }));
   });
+
+  test("expanded panel lists linked projects and renders move options", async () => {
+    const invoke = mock(async (method: string) => {
+      if (method === "iamUnits") return UNITS;
+      if (method === "iamUnitProjects") return [{ id: 11, project: 42 }];
+      if (method === "projects") return { results: [{ id: 42, title: "uma-e2e" }] };
+      return [];
+    });
+    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
+    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <OrgUnitsPage />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("交付部");
+
+    // 展开一科详情：面板列出已挂项目（评审 I2——管理员须能看见挂载关系）
+    fireEvent.click(screen.getAllByText("详情")[1]);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("iamUnitProjects", { pk: 1, unitId: 2 }));
+    expect(await screen.findByText(/项目 #42/)).toBeTruthy();
+
+    // 移动改 Select 驱动（评审 I2——弃数字 prompt）：Radix 选项在 portal 渲染，
+    // 断言落三个可验证面：不再出现旧 prompt 文案 + 挂载区存在 + projects 数据链路被取数
+    expect(document.body.textContent).not.toContain("移动到部门 id");
+    expect(document.body.textContent).not.toContain("挂载项目 id");
+    expect(document.body.textContent).toContain("挂载项目");
+    expect(invoke).toHaveBeenCalledWith("projects", {});
+  });
 });

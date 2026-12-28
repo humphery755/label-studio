@@ -265,6 +265,29 @@ class AccessExplainApiTests(APITestCase):
         self.assertFalse(row['direct'])
         self.assertEqual(row['units'][0]['member_path'], '/交付部')
 
+    def test_forward_explain_excludes_deactivated_member(self) -> None:
+        """停用成员不得出现在来源分解——explain 必须与 enforcement 同语义（评审 I1）。"""
+        from organizations.models import OrganizationMember
+
+        IamUnitMember.objects.create(unit=self.root, user=self.annotator, source='manual')
+        OrganizationMember.objects.get(user=self.annotator, organization=self.org).soft_delete()
+        self.client.force_authenticate(self.admin)
+        body = self.client.get(self._url(f'user={self.annotator.pk}')).json()
+        self.assertEqual(body['projects'], [])
+
+    def test_reverse_explain_excludes_deactivated_member(self) -> None:
+        from organizations.models import OrganizationMember
+        from projects.models import ProjectMember
+
+        IamUnitMember.objects.create(unit=self.root, user=self.annotator, source='manual')
+        ProjectMember.objects.create(project=self.direct_project, user=self.annotator, enabled=True)
+        OrganizationMember.objects.get(user=self.annotator, organization=self.org).soft_delete()
+        self.client.force_authenticate(self.admin)
+        body = self.client.get(self._url(f'project={self.project.pk}')).json()
+        self.assertNotIn(self.annotator.pk, {row['user'] for row in body['users']})
+        direct_body = self.client.get(self._url(f'project={self.direct_project.pk}')).json()
+        self.assertNotIn(self.annotator.pk, {row['user'] for row in direct_body['users']})
+
     def test_non_admin_forbidden(self) -> None:
         self.client.force_authenticate(self.annotator)
         response = self.client.get(self._url(f'user={self.annotator.pk}'))

@@ -1,5 +1,5 @@
 import { getApiInstance } from "@humansignal/core";
-import { Button, Input, useToast } from "@humansignal/ui";
+import { Button, Input, Select, useToast } from "@humansignal/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useAuth } from "@humansignal/core/providers/AuthProvider";
@@ -19,6 +19,8 @@ type UserOption = { id: number; email: string };
 
 const depthOf = (path: string) => path.split("/").filter(Boolean).length - 1;
 
+const currentPath = (unitId: number, rows: OrgUnitRow[]) => rows.find((row) => row.id === unitId)?.path ?? "";
+
 export const OrgUnitsPage = () => {
   const toast = useToast();
   const { user } = useAuth();
@@ -28,6 +30,8 @@ export const OrgUnitsPage = () => {
   const [newName, setNewName] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
+  const [moveTarget, setMoveTarget] = useState("");
+  const [mountProject, setMountProject] = useState("");
 
   const units = useQuery({
     queryKey: ["iam", "units", organizationId],
@@ -40,6 +44,21 @@ export const OrgUnitsPage = () => {
     queryFn: () =>
       getApiInstance().invoke("iamUnitMembers", { pk: organizationId, unitId: expanded }) as Promise<UnitMemberRow[]>,
     enabled: expanded != null,
+  });
+
+  const unitProjects = useQuery({
+    queryKey: ["iam", "unit-projects", expanded],
+    queryFn: () =>
+      getApiInstance().invoke("iamUnitProjects", { pk: organizationId, unitId: expanded }) as Promise<
+        { id: number; project: number }[]
+      >,
+    enabled: expanded != null,
+  });
+
+  const projects = useQuery({
+    queryKey: ["iam", "projects", organizationId],
+    queryFn: () => getApiInstance().invoke("projects", {}) as Promise<{ results: { id: number; title: string }[] }>,
+    enabled: organizationId != null,
   });
 
   const users = useQuery({
@@ -96,14 +115,14 @@ export const OrgUnitsPage = () => {
       () => getApiInstance().invoke("iamUnitMembers", { pk: organizationId, unitId }, { body: { user_id: userId } }),
       () => {
         setMemberSearch("");
-        invalidateMembers();
+        invalidateDetail();
       },
     );
   const removeMember = (unitId: number, userId: number) =>
     run(
       () => getApiInstance().invoke("iamUnitMemberDelete", { pk: organizationId, unitId, userId }),
       () => {
-        invalidateMembers();
+        invalidateDetail();
         invalidate();
       },
     );
@@ -156,38 +175,8 @@ export const OrgUnitsPage = () => {
             >
               改名
             </Button>
-            <Button
-              size="small"
-              look="ghost"
-              onClick={() => {
-                const target = window.prompt("移动到部门 id（留空 = 顶层）", "");
-                move(row.id, target ? Number(target) : null);
-              }}
-            >
-              移动
-            </Button>
-            <Button
-              size="small"
-              look="ghost"
-              onClick={() => {
-                const id = window.prompt("挂载项目 id", "");
-                if (id) linkProject(row.id, Number(id));
-              }}
-            >
-              挂载项目
-            </Button>
-            <Button
-              size="small"
-              look="ghost"
-              onClick={() => {
-                const id = window.prompt("卸载项目 id", "");
-                if (id) unlinkProject(row.id, Number(id));
-              }}
-            >
-              卸载
-            </Button>
             <Button size="small" look="ghost" onClick={() => setExpanded(expanded === row.id ? null : row.id)}>
-              {expanded === row.id ? "收起成员" : "成员"}
+              {expanded === row.id ? "收起详情" : "详情"}
             </Button>
             <Button size="small" look="ghost" onClick={() => remove(row.id)}>
               删除
@@ -219,7 +208,62 @@ export const OrgUnitsPage = () => {
 
       {expanded != null && (
         <div className={styles.membersPanel}>
-          <h4>部门成员 · {rows.find((r) => r.id === expanded)?.name}</h4>
+          <h4>部门详情 · {rows.find((r) => r.id === expanded)?.name}</h4>
+
+          <div className={styles.row}>
+            <Select
+              label="移动到"
+              value={moveTarget}
+              options={[
+                { value: "", label: "移到顶层" },
+                ...rows
+                  .filter((row) => row.id !== expanded && !row.path.startsWith(`${currentPath(expanded, rows)}/`))
+                  .map((row) => ({ value: String(row.id), label: row.path })),
+              ]}
+              onChange={(value: string) => {
+                setMoveTarget(value);
+                move(expanded, value ? Number(value) : null);
+              }}
+            />
+          </div>
+
+          <h5>已挂载项目</h5>
+          <ul className={styles.members}>
+            {(unitProjects.data ?? []).map((link) => (
+              <li key={link.id} className={styles.memberRow}>
+                <span>项目 #{link.project}</span>
+                <Button size="small" look="ghost" onClick={() => unlinkProject(expanded, link.project)}>
+                  卸载
+                </Button>
+              </li>
+            ))}
+            {(unitProjects.data ?? []).length === 0 && <span className={styles.source}>暂无挂载</span>}
+          </ul>
+          <div className={styles.row}>
+            <Select
+              label="挂载项目"
+              value={mountProject}
+              options={(projects.data?.results ?? []).map((project) => ({
+                value: String(project.id),
+                label: project.title,
+              }))}
+              onChange={(value: string) => setMountProject(value)}
+            />
+            <Button
+              size="small"
+              disabled={!mountProject}
+              onClick={() => {
+                if (mountProject) {
+                  linkProject(expanded, Number(mountProject));
+                  setMountProject("");
+                }
+              }}
+            >
+              挂载
+            </Button>
+          </div>
+
+          <h5>部门成员</h5>
           <div className={styles.row}>
             <Input
               placeholder="搜索组织用户邮箱并添加"
