@@ -172,3 +172,45 @@ class ScimGroupRegistryTests(APITestCase):
             },
         )
         self.assertEqual(response.status_code, 204, response.content[:300])
+
+
+class RegistryMinorFixTests(APITestCase):
+    """评审 Minor：M6 PATCH 路径 409、M7 create 竞态 IntegrityError。"""
+
+    def setUp(self) -> None:
+        self.org = OrganizationFactory()
+        self.idp = ScimGroupRegistryTests._idp(self.org)
+        self.project = ProjectFactory(organization=self.org)
+
+    def _post(self, body):
+        return self.client.post(
+            reverse('iam:scim-groups'),
+            data=json.dumps(body),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+
+    def _patch(self, ident, body):
+        return self.client.patch(
+            reverse('iam:scim-group-detail', kwargs={'display': ident}),
+            data=json.dumps(body),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+
+    def test_m6_patch_rename_to_taken_display_returns_409(self) -> None:
+        """M6：PATCH 改名撞唯一约束也须 409（此前只测了 POST 路径）。"""
+        self._post({'displayName': 'a', 'externalId': 'x1'})
+        self._post({'displayName': 'b', 'externalId': 'x2'})
+        response = self._patch('b', {'displayName': 'a', 'Operations': []})
+        self.assertEqual(response.status_code, 409, response.content[:200])
+
+    def test_m7_create_race_integrity_error_returns_409(self) -> None:
+        """M7：resolve 落空与 create 之间被并发抢先时，IntegrityError 须转 409 而非 500。"""
+        from unittest.mock import patch
+
+        self._post({'displayName': 'taken', 'externalId': 'e1'})
+        # 模拟竞态窗口：resolve 返回 None（miss）而 create 撞同 display 唯一约束
+        with patch('iam.scim_groups.resolve_group', return_value=None):
+            response = self._post({'displayName': 'taken', 'externalId': 'e2'})
+        self.assertEqual(response.status_code, 409, response.content[:200])

@@ -18,7 +18,6 @@ from rest_framework.exceptions import ValidationError
 
 _USER_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:User'
 _LIST_RESPONSE_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:ListResponse'
-_GROUP_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:Group'
 
 
 def _authenticate(request):

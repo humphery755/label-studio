@@ -131,9 +131,14 @@ class ScimGroupsView(View):
         row = resolve_group(idp, external_id=external_id, ident=display)
         created = row is None
         if created:
+            from django.db import IntegrityError
             from iam.models import IamScimGroupMapping
 
-            row = IamScimGroupMapping.objects.create(idp=idp, scim_group_display=display, external_id=external_id)
+            try:
+                row = IamScimGroupMapping.objects.create(idp=idp, scim_group_display=display, external_id=external_id)
+            except IntegrityError:
+                # M7：resolve 落空与 create 之间的并发窗口——同 display 已被抢先注册
+                return scim_error(409, '该显示名已被其它组注册行占用，请清理陈旧行')
         else:
             renamed = _rename_display(idp, row, display)
             if renamed is not None:

@@ -134,7 +134,7 @@ event         CharField(32): login_provision / scim_user_provision /
 rule          CharField(255, blank=True) # 命中规则快照，如 'claim groups=/交付部 → /交付部'
 detail        JSONField(default=dict)    # 快照：unit_path、role、project、display、external_id…
 created_at    auto_now_add
-索引: (organization, -pk) 列表页
+索引: (organization, id) —— Django Index.fields 不支持方向前缀；审计列表 order_by('-pk') 的反向扫描即覆盖（§5.6 实施修正）
 ```
 
 审计是 append-only 历史（路径/规则以字符串快照存，后续改名不改写历史）；「当前生效关系」由 explain API 现算，不读审计。

@@ -47,11 +47,12 @@ export const AuditPage = () => {
     enabled: organizationId != null,
   });
 
+  const explainInputInvalid = explainUser.length > 0 && !/^\d+$/.test(explainUser.trim());
   const explain = useQuery({
     queryKey: ["iam", "access-explain", organizationId, explainUser],
     queryFn: () =>
       getApiInstance().invoke("iamAccess", { pk: organizationId, user: Number(explainUser) }) as Promise<AccessExplain>,
-    enabled: organizationId != null && explainUser.length > 0,
+    enabled: organizationId != null && explainUser.length > 0 && !explainInputInvalid,
   });
 
   if (organizationId == null) return null;
@@ -133,6 +134,7 @@ export const AuditPage = () => {
           value={explainUser}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => setExplainUser(event.target.value)}
         />
+        {explainInputInvalid && <p className={styles.hint}>请输入数字用户 id</p>}
       </div>
 
       {explain.data && (

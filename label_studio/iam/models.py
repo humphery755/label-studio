@@ -131,7 +131,9 @@ class IamScimGroupMapping(models.Model):
     def __str__(self) -> str:
         if self.unit_id is not None:
             return f'{self.scim_group_display} → unit#{self.unit_id}'
-        return f'{self.scim_group_display} → project#{self.project_id}'
+        if self.project_id is not None:
+            return f'{self.scim_group_display} → project#{self.project_id}'
+        return f'{self.scim_group_display} → 未映射'
 
 
 class IamAuditEvent(models.Model):

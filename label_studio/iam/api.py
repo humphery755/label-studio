@@ -426,13 +426,14 @@ def _org_or_404(pk: int):
 
 
 def _unit_payload(unit) -> dict:
+    # 列表路径由 annotate 提供计数（M3 修复 N+1）；单对象（create/patch 响应）走 count 兜底
     return {
         'id': unit.pk,
         'name': unit.name,
         'path': unit.path,
         'parent': unit.parent_id,
-        'member_count': unit.iam_members.count(),
-        'project_count': unit.project_links.count(),
+        'member_count': getattr(unit, 'member_count', unit.iam_members.count()),
+        'project_count': getattr(unit, 'project_count', unit.project_links.count()),
     }
 
 
@@ -442,9 +443,17 @@ class OrgUnitsAPI(APIView):
 
     def get(self, request: Request, pk: int) -> Response:
         _assert_org_admin(request, pk)
+        from django.db.models import Count
         from iam.models import IamOrgUnit
 
-        units = IamOrgUnit.objects.filter(organization_id=pk).order_by('path')
+        units = (
+            IamOrgUnit.objects.filter(organization_id=pk)
+            .annotate(
+                member_count=Count('iam_members', distinct=True),
+                project_count=Count('project_links', distinct=True),
+            )
+            .order_by('path')
+        )
         return Response([_unit_payload(unit) for unit in units])
 
     def post(self, request: Request, pk: int) -> Response:
@@ -458,7 +467,7 @@ class OrgUnitsAPI(APIView):
         unit = create_unit(_org_or_404(pk), data.get('name') or '', parent=parent)
         from iam.audit import record
 
-        record(pk, 'unit_create', source='manual', user_id=request.user.pk, rule=unit.path)
+        record(pk, 'unit_create', source='manual', user_id=request.user.pk, rule=f'{unit.path}(#{unit.pk})')
         return Response(_unit_payload(unit), status=status.HTTP_201_CREATED)
 
 
@@ -469,36 +478,41 @@ class OrgUnitDetailAPI(APIView):
     def patch(self, request: Request, pk: int, unit_id: int) -> Response:
         unit = _get_manageable_unit(request, pk, unit_id)
         data = request.data
+        from django.db import transaction
         from iam.audit import record
         from iam.units import move_unit, rename_unit
 
-        if data.get('name') and data['name'] != unit.name:
-            old_path = unit.path
-            rename_unit(unit, data['name'])
-            unit.refresh_from_db()
-            record(
-                pk,
-                'unit_rename',
-                source='manual',
-                user_id=request.user.pk,
-                rule=f'{old_path} → {unit.path}',
-                detail={'old': old_path, 'new': unit.path},
-            )
-        if 'parent' in data:
-            parent = None
-            if data['parent'] is not None:
-                parent = _get_manageable_unit(request, pk, int(data['parent']))
-            old_path = unit.path
-            move_unit(unit, parent)
-            unit.refresh_from_db()
-            record(
-                pk,
-                'unit_move',
-                source='manual',
-                user_id=request.user.pk,
-                rule=f'{old_path} → {unit.path}',
-                detail={'old': old_path, 'new': unit.path},
-            )
+        # M4：rename+move 组合必须原子——move 校验失败（防环/跨组织）时 rename 一并回滚，
+        # 避免 400 响应却已改名一半的中间态
+        with transaction.atomic():
+            if data.get('name') and data['name'] != unit.name:
+                old_path = unit.path
+                rename_unit(unit, data['name'])
+                unit.refresh_from_db()
+                record(
+                    pk,
+                    'unit_rename',
+                    source='manual',
+                    user_id=request.user.pk,
+                    rule=f'{old_path} → {unit.path}',
+                    detail={'old': old_path, 'new': unit.path},
+                )
+            if 'parent' in data:
+                parent = None
+                if data['parent'] is not None:
+                    parent = _get_manageable_unit(request, pk, int(data['parent']))
+                old_path = unit.path
+                move_unit(unit, parent)
+                unit.refresh_from_db()
+                if unit.path != old_path:  # M1：no-op 移动（同父）不记假审计
+                    record(
+                        pk,
+                        'unit_move',
+                        source='manual',
+                        user_id=request.user.pk,
+                        rule=f'{old_path} → {unit.path}',
+                        detail={'old': old_path, 'new': unit.path},
+                    )
         unit.refresh_from_db()
         return Response(_unit_payload(unit))
 
@@ -534,18 +548,22 @@ class UnitProjectsAPI(APIView):
             raise ValidationError({'detail': '项目不存在或不属于当前组织'})
         from iam.models import IamUnitProjectLink
 
-        row, _ = IamUnitProjectLink.objects.get_or_create(unit=unit, project=project)
-        from iam.audit import record
+        row, created = IamUnitProjectLink.objects.get_or_create(unit=unit, project=project)
+        if created:  # M2：重复挂载幂等 200，不重复落审计
+            from iam.audit import record
 
-        record(
-            pk,
-            'unit_project_link',
-            source='manual',
-            user_id=request.user.pk,
-            rule=f'{unit.path} ↔ project#{project.pk}',
-            detail={'unit': unit.path, 'project': project.pk},
+            record(
+                pk,
+                'unit_project_link',
+                source='manual',
+                user_id=request.user.pk,
+                rule=f'{unit.path} ↔ project#{project.pk}',
+                detail={'unit': unit.path, 'project': project.pk},
+            )
+        return Response(
+            {'id': row.pk, 'project': row.project_id},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-        return Response({'id': row.pk, 'project': row.project_id}, status=status.HTTP_201_CREATED)
 
 
 @extend_schema(tags=['Organizations'])

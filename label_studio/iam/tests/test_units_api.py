@@ -1,7 +1,7 @@
 """部门管理 API：CRUD、项目挂载、成员（Spec §8）。"""
 
 from django.urls import reverse
-from iam.models import IamUnitMember, IamUnitProjectLink
+from iam.models import IamAuditEvent, IamUnitMember, IamUnitProjectLink
 from iam.tests.utils import set_member
 from iam.units import create_unit
 from organizations.tests.factories import OrganizationFactory
@@ -140,3 +140,71 @@ class UnitMembersApiTests(APITestCase):
         response = self.client.delete(self._url('unit-member-detail', user_id=self.member_user.pk))
         self.assertEqual(response.status_code, 204)
         self.assertFalse(IamUnitMember.objects.filter(unit=self.unit, user=self.member_user).exists())
+
+
+class MinorReviewFixTests(APITestCase):
+    """评审 Minor 修复：M1 no-op 审计、M2 挂载幂等、M3 计数 annotate、M4 原子性、M8 rule 格式。"""
+
+    def setUp(self) -> None:
+        self.org = OrganizationFactory()
+        self.admin = UserFactory(active_organization=self.org)
+        set_member(self.admin, self.org, role='admin')
+        self.client.force_authenticate(self.admin)
+        self.root = create_unit(self.org, '交付部')
+        self.other = create_unit(self.org, '研发部')
+        self.project = ProjectFactory(organization=self.org)
+
+    def _unit_detail(self, unit_id, data):
+        return self.client.patch(
+            reverse('iam:org-unit-detail', kwargs={'pk': self.org.pk, 'unit_id': unit_id}), data, format='json'
+        )
+
+    def test_m1_noop_parent_patch_records_no_move_audit(self) -> None:
+        """M1：PATCH 同一 parent 不记假 unit_move 审计。"""
+        child = create_unit(self.org, '一科', parent=self.root)
+        self._unit_detail(child.pk, {'parent': self.root.pk})
+        self.assertFalse(IamAuditEvent.objects.filter(organization=self.org, event='unit_move').exists())
+
+    def test_m2_relink_existing_project_is_idempotent_200(self) -> None:
+        """M2：重复挂载同一项目 → 200、不重复审计。"""
+        url = reverse('iam:unit-projects', kwargs={'pk': self.org.pk, 'unit_id': self.root.pk})
+        first = self.client.post(url, {'project': self.project.pk}, format='json')
+        self.assertEqual(first.status_code, 201)
+        second = self.client.post(url, {'project': self.project.pk}, format='json')
+        self.assertEqual(second.status_code, 200, second.content[:200])
+        self.assertEqual(IamAuditEvent.objects.filter(organization=self.org, event='unit_project_link').count(), 1)
+
+    def test_m3_unit_list_counts_no_n_plus_one(self) -> None:
+        """M3：列表计数走 annotate——查询数不随部门数增长（N+1 修复）。"""
+        IamUnitMember.objects.create(unit=self.root, user=UserFactory(active_organization=self.org))
+        IamUnitProjectLink.objects.create(unit=self.root, project=self.project)
+        url = reverse('iam:org-units', kwargs={'pk': self.org.pk})
+        with self.assertNumQueries(6):
+            response = self.client.get(url)
+        rows = {row['id']: row for row in response.json()}
+        self.assertEqual(rows[self.root.pk]['member_count'], 1)
+        self.assertEqual(rows[self.root.pk]['project_count'], 1)
+        # 两个部门的列表查询数仍为常量级 7：N+1 时代会随部门数翻倍
+        create_unit(self.org, '二科')
+        with self.assertNumQueries(7):
+            self.client.get(url)
+
+    def test_m4_rename_plus_failed_move_is_atomic(self) -> None:
+        """M4：rename+move 组合中 move 失败（防环）→ rename 也回滚。"""
+        child = create_unit(self.org, '一科', parent=self.root)
+        grand = create_unit(self.org, '甲组', parent=child)
+        response = self._unit_detail(self.root.pk, {'name': '交付部X', 'parent': grand.pk})
+        self.assertEqual(response.status_code, 400, response.content[:200])
+        self.root.refresh_from_db()
+        self.assertEqual(self.root.name, '交付部')
+        self.assertEqual(self.root.path, '/交付部')
+
+    def test_m8_unit_create_audit_rule_has_stable_id(self) -> None:
+        """M8：unit_create 审计 rule 含 (#pk) 稳定 id 后缀（与组审计一致）。"""
+        response = self.client.post(
+            reverse('iam:org-units', kwargs={'pk': self.org.pk}), {'name': '三科'}, format='json'
+        )
+        self.assertEqual(response.status_code, 201, response.content[:200])
+        unit_id = response.json()['id']
+        row = IamAuditEvent.objects.filter(organization=self.org, event='unit_create').order_by('-pk').first()
+        self.assertIn(f'#{unit_id}', row.rule)

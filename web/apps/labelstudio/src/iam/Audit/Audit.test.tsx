@@ -104,3 +104,32 @@ describe("AuditPage", () => {
     );
   });
 });
+
+describe("AuditPage input validation", () => {
+  test("non-numeric user input shows validation hint instead of silent query", async () => {
+    const invoke = mock(async (method: string) => {
+      if (method === "iamAudit") return { total: 0, results: [] };
+      return {};
+    });
+    spyOn(core, "getApiInstance").mockReturnValue({ invoke } as never);
+    spyOn(auth, "useAuth").mockReturnValue({ user: { active_organization: 1 } } as never);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuditPage />
+      </QueryClientProvider>,
+    );
+    const input = screen.getByPlaceholderText("输入用户 id 查询其项目访问来源");
+    fireEvent.change(input, { target: { value: "abc" } });
+
+    await waitFor(
+      () => {
+        expect(document.body.textContent).toContain("请输入数字用户 id");
+      },
+      { timeout: 3000 },
+    );
+    // 不发起 iamAccess 请求（非数字不查询）
+    const accessCall = invoke.mock.calls.find((args) => (args[0] as string) === "iamAccess");
+    expect(accessCall).toBeUndefined();
+  });
+});
