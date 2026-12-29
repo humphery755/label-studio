@@ -1,7 +1,12 @@
 services:
   nginx:
-    build: .
-    image: heartexlabs/label-studio:latest
+    build:
+      context: .
+      args:
+        HTTP_PROXY: http://172.17.0.1:10086
+        HTTPS_PROXY: http://172.17.0.1:10086
+        NO_PROXY: localhost,127.0.0.1,172.17.0.1,registry.tydic.com,192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
+    image: registry.tydic.com/cube-studio/label-studio:latest
     restart: unless-stopped
     ports:
       - "8090:8085"
@@ -18,8 +23,13 @@ services:
   app:
     stdin_open: true
     tty: true
-    build: .
-    image: heartexlabs/label-studio:latest
+    build:
+      context: .
+      args:
+        HTTP_PROXY: http://172.17.0.1:10086
+        HTTPS_PROXY: http://172.17.0.1:10086
+        NO_PROXY: localhost,127.0.0.1,172.17.0.1,registry.tydic.com,192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
+    image: registry.tydic.com/cube-studio/label-studio:latest
     restart: unless-stopped
     expose:
       - "8000"

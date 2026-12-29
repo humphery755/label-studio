@@ -28,3 +28,14 @@
 - **关键行为**：新注册（含邀请链接注册）一律待批准；标注员只看到被分配的项目、只能改自己的标注；管理类 API（建项目/存储/ML/webhook/导出/成员管理）仅组织管理员；跨组织对象按「对象所在组织」判定。
 - **部门层级（Org Units，2026-12-28 落地）**：`IamOrgUnit` 物化路径树（`path` 如 `/交付部/一科`，rename/move 事务内前缀重写，禁 SQL Replace）；annotator 可见 = 直接 ProjectMember ∪ 部门子树继承（判定在 `iam/units.py`，接入点仅 `iam/access.py` + `iam/mixins.py` 两处，`or` 必须嵌在活动成员资格子句内——放外层是授权洞）；SCIM 组行是注册表（externalId→pk→displayName 稳定键寻址，displayName 变更自动跟随、撞名 409，POST 新建 201/重推 200）；claim 行可指部门（登录时 join/demote，claim 名缺席不 demote）；`IamUnitMember.source` 三源（scim/oidc/manual，SCIM Remove 只删 scim 行）；审计 `IamAuditEvent` 落全部供给/管理变更，explain API（`/api/iam/organizations/<pk>/access/?user=|?project=`）现算来源分解。设计 `docs/superpowers/specs/2026-12-27-iam-org-units-design.md`。
 - **根级 /settings 路由不存在**：Settings 是**项目级**页签（`/projects/<pid>/settings/*`，Django 容器路由 `projects:project-settings`）——管理页面 URL 都以项目 id 开头；e2e 访问管理页须先 `/api/projects/` 拿 pk。
+
+## Docker 构建环境（2026-12-29 踩坑）
+
+- **`docker.xuanyuan.me` mirror 是坏的**：对任何仓库伪造 HEAD `200 + docker-content-digest: sha256:8996e3b1…`（固定值），GET 却返回 403 页（239 字节）→ containerd 提交 manifest 时报 `failed size validation: 28536 != 239`。它必须排在 `/etc/docker/daemon.json` registry-mirrors **最后**（已验证可用：`docker.m.daocloud.io`、`docker.1ms.run`；列表里其余 20+ 个基本已死）。诊断法：`curl -sI https://<mirror>/v2/docker/dockerfile/manifests/1` 看 HEAD 是否伪造 200。
+- **构建容器内 git clone github.com 必失败**（135s 超时/early EOF；小 GET 通、clone 数据流被干扰，宿主机同样复现），但**走 mihomo 代理（127.0.0.1:10086）clone 成功**。修复链路（已持久化）：
+  - `docker-compose.local.yml` 两个 service 的 build 段注入 `HTTP_PROXY/HTTPS_PROXY=http://172.17.0.1:10086` + `NO_PROXY=…,pypi.org,…,registry.tydic.com`（BuildKit 自动把代理 build args 转为 RUN 环境变量，git/uv 生效）
+  - 容器访问宿主代理：`/etc/sysctl.d/99-docker-proxy-localnet.conf`（`net.ipv4.conf.all.route_localnet=1`，否则 DNAT 到 127.0.0.1 被内核静默丢包）+ `docker-proxy-nat.service`（PREROUTING DNAT `172.16.0.0/12:10086→127.0.0.1:10086` + INPUT SNAT 源伪装 127.0.0.1——绕开 mihomo `allow-lan: false` 的源地址过滤，容器连 172.17.0.1:10086 即可用代理）
+- **Dockerfile 本地定制（未提交）**：frontend-builder 基础镜像改为 `registry.tydic.com/oven/bun:1.3.9`（原 `oven/bun:${BUN_VERSION}-slim`，ARG BUN_VERSION 已删）。内部仓库直连（insecure-registry），不经 docker.io mirror。
+- **docker daemon 是 containerd 镜像存储 + k3s 节点**：docker 29.4.1 overlayfs containerd snapshotter，镜像在 daemon 内嵌 containerd（不在系统 containerd 的 ns 里，`ctr ns ls` 查不到）；`docker images --digests` 不显示 digest。restart dockerd 会短暂中断容器（unless-stopped 自动恢复）。
+- **BuildKit 会缓存坏的 resolve 结果**：mirror 修好后 build 仍报旧错误，需 `docker builder prune -af` 清缓存。
+- **本机直连 github 小请求通但 clone 断**：宿主机 `git clone` 也失败（曾误读管道退出码误判成功，验证要用 `ls .git` 而非 `$?`）；`git -c http.proxy=http://127.0.0.1:10086 clone` 可通。容器内测代理用 git，别用 busybox wget（其 https-over-proxy CONNECT 实现残缺，会误报 502）。

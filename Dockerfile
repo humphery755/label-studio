@@ -2,7 +2,6 @@
 ARG ROCKY_VERSION=10.3
 ARG PYTHON_VERSION=3.14
 ARG UV_VERSION=0.13
-ARG BUN_VERSION=1.3
 
 ################################ Overview
 # Label Studio (open source) image. Build context: the repository root.
@@ -20,7 +19,7 @@ ARG BUN_VERSION=1.3
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
 
 ################################ Stage: frontend-builder
-FROM --platform=${BUILDPLATFORM} oven/bun:${BUN_VERSION}-slim AS frontend-builder
+FROM --platform=${BUILDPLATFORM} registry.tydic.com/oven/bun:1.3.9 AS frontend-builder
 ENV BUILD_NO_SERVER=true \
     BUILD_NO_HASH=true \
     BUILD_NO_CHUNKS=true \
