@@ -85,6 +85,8 @@ urlpatterns = [
     path('oidc/<int:org_pk>/callback/', oidc_views.IamOidcCallbackView.as_view(), name='iam-oidc-callback'),
     # SCIM 2.0 供给（Spec §5.3）：Bearer token 定位组织；Groups 视图在 scim_groups.py
     path('scim/v2/Users/', scim_views.ScimUsersView.as_view(), name='scim-users'),
+    path('scim/v2/ServiceProviderConfig/', scim_views.ScimServiceProviderConfigView.as_view(),
+         name='scim-service-provider-config'),
     path('scim/v2/Users/<int:user_id>/', scim_views.ScimUserDetailView.as_view(), name='scim-user-detail'),
     path('scim/v2/Groups/', scim_groups.ScimGroupsView.as_view(), name='scim-groups'),
     path('scim/v2/Groups/<str:display>/', scim_groups.ScimGroupsView.as_view(), name='scim-group-detail'),

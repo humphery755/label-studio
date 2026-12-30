@@ -192,7 +192,7 @@ def _load_user_by_email(email: str):
 
 @method_decorator(csrf_exempt, name='dispatch')
 class ScimUserDetailView(View):
-    """GET 单资源；PATCH 整体 replace active；DELETE 等价 active=false（均幂等）。"""
+    """GET 单资源；PUT 全量更新（Authentik 更新路径）；PATCH 整体 replace active；DELETE 等价 active=false（均幂等）。"""
 
     def get(self, request, user_id: int):
         idp, error = _authenticate(request)
@@ -201,6 +201,33 @@ class ScimUserDetailView(View):
         user = _load_user(user_id)
         if user is None:
             return scim_error(404, '用户不存在')
+        return JsonResponse(_user_resource(user, idp), json_dumps_params={'ensure_ascii': False})
+
+    def put(self, request, user_id: int):
+        """PUT 全量更新：userName 与既有邮箱一致才采纳（邮箱冲突时仅同步 active，
+        保持 LS 账号唯一——SCIM 映射服务不迁移邮箱归属）。"""
+        idp, error = _authenticate(request)
+        if error:
+            return error
+        user = _load_user(user_id)
+        if user is None:
+            return scim_error(404, '用户不存在')
+        payload = read_json_body(request)
+        email = payload.get('userName')
+        active = payload.get('active')
+        if email and email.lower() == (user.email or '').lower():
+            # 邮箱一致：只按 active 开关成员资格
+            if active is True:
+                _activate(user, idp)
+            elif active is False:
+                blocked = _deactivate(user, idp)
+                if blocked is not None:
+                    return blocked
+        elif active is False:
+            blocked = _deactivate(user, idp)
+            if blocked is not None:
+                return blocked
+        # 其余（active 缺省/邮箱冲突）：幂等返回现状资源
         return JsonResponse(_user_resource(user, idp), json_dumps_params={'ensure_ascii': False})
 
     def patch(self, request, user_id: int):
@@ -248,3 +275,35 @@ def _extract_active(payload: dict):
         if 'active' in (op.get('path') or ''):
             return bool(value)
     return None
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class ScimServiceProviderConfigView(View):
+    """SCIM ServiceProviderConfig（RFC 7643 §5）：服务端能力声明。
+
+    Authentik SCIM client 初始化时 GET 该端点（404 走全 false fallback 也能同步，
+    但显式声明消除告警并明确 patch 支持）。
+    """
+
+    def get(self, request):
+        _, error = _authenticate(request)
+        if error:
+            return error
+        return JsonResponse(
+            {
+                'schemas': ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
+                'patch': {'supported': True},
+                'bulk': {'supported': False, 'maxOperations': 0, 'maxPayloadSize': 0},
+                'filter': {'supported': True, 'maxResults': 200},
+                'changePassword': {'supported': False},
+                'sort': {'supported': False},
+                'etag': {'supported': False},
+                'authenticationSchemes': [
+                    {
+                        'type': 'oauthbearertoken',
+                        'name': 'OAuth Bearer Token',
+                        'description': 'Bearer token 定位组织（SCIM 未启用时 404）',
+                    }
+                ],
+            }
+        )

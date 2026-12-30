@@ -164,6 +164,40 @@ class ScimUserLifecycleTests(ScimUsersBase):
         member = OrganizationMember.objects.get(user=target, organization=self.org)
         self.assertIsNotNone(member.deleted_at)
 
+    def test_put_updates_active_same_email(self):
+        # Authentik update 路径：PUT 全量更新（userName 与既有邮箱一致 → 采纳 active）
+        from iam.tests.utils import set_member
+
+        u = UserFactory(email='put-a@example.com')
+        set_member(u, self.org, role=Role.ANNOTATOR)
+        response = self.client.put(
+            reverse('iam:scim-user-detail', kwargs={'user_id': u.pk}),
+            data=json.dumps({'userName': 'put-a@example.com', 'active': False}),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 200, response.content[:200])
+        from organizations.models import OrganizationMember
+        member = OrganizationMember.objects.get(user=u, organization=self.org)
+        self.assertIsNotNone(member.deleted_at)
+
+    def test_put_unknown_user_404(self):
+        response = self.client.put(
+            reverse('iam:scim-user-detail', kwargs={'user_id': 999999}),
+            data=json.dumps({'userName': 'x@example.com', 'active': True}),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_service_provider_config_endpoint(self):
+        # Authentik SCIM client 初始化端点：能力声明
+        response = self._get('/scim/v2/ServiceProviderConfig/')
+        self.assertEqual(response.status_code, 200, response.content[:200])
+        body = json.loads(response.content)
+        self.assertIn('urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig', body['schemas'])
+        self.assertTrue(body['patch']['supported'])
+
     def test_delete_is_204_and_idempotent(self):
         from iam.tests.utils import set_member
 
