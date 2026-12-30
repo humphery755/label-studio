@@ -99,6 +99,7 @@ class ScimUserFilterTests(ScimUsersBase):
         self.assertEqual(response.status_code, 200)
         body = json.loads(response.content)
         self.assertEqual(body['totalResults'], 1)
+        self.assertEqual(body['itemsPerPage'], 1)
         self.assertEqual(body['Resources'][0]['id'], str(target.pk))
 
     def test_get_users_without_filter_returns_full_list(self):
@@ -112,6 +113,7 @@ class ScimUserFilterTests(ScimUsersBase):
         response = self._get(self._users_url())
         self.assertEqual(response.status_code, 200)
         body = json.loads(response.content)
+        self.assertEqual(body['itemsPerPage'], body['totalResults'])
         usernames = {r['userName'] for r in body['Resources']}
         self.assertIn('list-a@example.com', usernames)
         self.assertIn('list-b@example.com', usernames)

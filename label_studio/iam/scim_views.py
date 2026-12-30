@@ -150,8 +150,8 @@ class ScimUsersView(View):
                 _user_resource(m.user, idp, external_id=_stored_external_id(m.user, idp)) for m in members
             ]
             return JsonResponse(
-                {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': len(resources), 'startIndex': 1,
-                 'Resources': resources}
+                {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': len(resources), 'itemsPerPage': len(resources),
+                 'startIndex': 1, 'Resources': resources}
             )
         field, value = parsed
         user = None
@@ -164,12 +164,13 @@ class ScimUsersView(View):
             user = row.user if row else (_load_user(int(value)) if value.isdigit() else None)
         if user is None:
             return JsonResponse(
-                {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': 0, 'startIndex': 1, 'Resources': []}
+                {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': 0, 'itemsPerPage': 0, 'startIndex': 1, 'Resources': []}
             )
         return JsonResponse(
             {
                 'schemas': [_LIST_RESPONSE_SCHEMA],
                 'totalResults': 1,
+                'itemsPerPage': 1,
                 'startIndex': 1,
                 'Resources': [_user_resource(user, idp, external_id=_stored_external_id(user, idp))],
             }

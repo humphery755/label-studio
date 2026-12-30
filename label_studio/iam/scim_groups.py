@@ -189,7 +189,8 @@ class ScimGroupsView(View):
                 {'id': str(row.pk), 'displayName': row.scim_group_display, 'externalId': row.external_id}
                 for row in rows
             ]
-            return JsonResponse({'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': len(groups), 'Resources': groups})
+            return JsonResponse({'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': len(groups), 'itemsPerPage': len(groups),
+             'startIndex': 1, 'Resources': groups})
         row = resolve_group(idp, ident=display)
         if row is None:
             return scim_error(404, '未注册的组')
