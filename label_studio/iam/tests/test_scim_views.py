@@ -294,6 +294,34 @@ class ScimGroupsTests(ScimUsersBase):
         self.assertEqual(body['displayName'], 'team-a')
         self.assertIn('id', body)
 
+    def test_put_group_creates_unmapped_row(self):
+        # Authentik 组更新路径：PUT 未注册组 → 注册行 201（映射为空，后续 UI 绑定）
+        from iam.models import IamScimGroupMapping
+
+        response = self.client.put(
+            self._groups_url(),
+            data=json.dumps({'displayName': 'put-new-team', 'members': []}),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 201, response.content[:200])
+        self.assertTrue(
+            IamScimGroupMapping.objects.filter(idp=self.idp, scim_group_display='put-new-team').exists()
+        )
+
+    def test_put_group_renames_existing(self):
+        # PUT 已注册组：displayName 变化 → 跟随更新
+        response = self.client.put(
+            reverse('iam:scim-group-detail', kwargs={'display': 'team-a'}),
+            data=json.dumps({'displayName': 'team-a-renamed', 'externalId': 'ext-1', 'members': []}),
+            content_type='application/scim+json',
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 200, response.content[:200])
+        self.mapping.refresh_from_db()
+        self.assertEqual(self.mapping.scim_group_display, 'team-a-renamed')
+        self.assertEqual(self.mapping.external_id, 'ext-1')
+
     def test_delete_group_removes_mapping_row(self):
         # 平台删项目组 → Authentik 删组 → SCIM DELETE：注册/映射行删除，204
         from iam.models import IamScimGroupMapping

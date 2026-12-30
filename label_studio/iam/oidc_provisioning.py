@@ -168,5 +168,16 @@ def provision_scim_user(payload: dict, idp: 'IamIdentityProvider') -> 'tuple[Use
     if external_id:
         from iam.models import IamScimUserExternalId
 
-        IamScimUserExternalId.objects.update_or_create(idp=idp, user=user, defaults={'external_id': str(external_id)})
+        # externalId 是 IdP 侧稳定键：已存在行（可能绑在旧账号上，如映射切换
+        # userName 从 username 变 email 的场景）时迁移 user 绑定，避免撞
+        # (idp, external_id) 唯一约束
+        row = IamScimUserExternalId.objects.filter(idp=idp, external_id=str(external_id)).first()
+        if row is not None:
+            if row.user_id != user.pk:
+                row.user = user
+                row.save(update_fields=['user'])
+        else:
+            IamScimUserExternalId.objects.update_or_create(
+                idp=idp, user=user, defaults={'external_id': str(external_id)}
+            )
     return user, created, external_id

@@ -176,6 +176,49 @@ class ScimGroupsView(View):
             _apply_to_user(idp, row, value, enabled=False)
         return HttpResponse(status=204)
 
+    def put(self, request, display: str | None = None):
+        """PUT 全量更新（Authentik 组更新路径）：未注册则注册（201），
+        已注册按 displayName 改名 + members 整体对齐（成员增开、缺移除）。"""
+        idp, error = _authenticate(request)
+        if error:
+            return error
+        payload = read_json_body(request)
+        new_display = payload.get('displayName')
+        if not new_display:
+            return scim_error(400, '缺少必需字段 displayName')
+        external_id = str(payload.get('externalId')) if payload.get('externalId') else None
+        row = resolve_group(idp, external_id=external_id, ident=display or new_display)
+        if row is None:
+            from django.db import IntegrityError
+            from iam.models import IamScimGroupMapping
+
+            try:
+                row = IamScimGroupMapping.objects.create(
+                    idp=idp, scim_group_display=new_display, external_id=external_id
+                )
+            except IntegrityError:
+                return scim_error(409, '该显示名已被其它组注册行占用，请清理陈旧行')
+            created = True
+        else:
+            created = False
+            renamed = _rename_display(idp, row, new_display)
+            if renamed is not None:
+                return renamed
+            if external_id and row.external_id != external_id:
+                row.external_id = external_id
+                row.save(update_fields=['external_id'])
+        members = payload.get('members') or []
+        added = self._apply_members(idp, row, members)
+        body = {
+            'schemas': [_GROUP_SCHEMA],
+            'id': str(row.pk),
+            'displayName': row.scim_group_display,
+            'members': added,
+        }
+        if row.external_id:
+            body['externalId'] = row.external_id
+        return JsonResponse(body, json_dumps_params={'ensure_ascii': False}, status=201 if created else 200)
+
     def get(self, request, display: str | None = None):
         """调试用途：集合返回注册行清单；单个返回组目标状态。"""
         idp, error = _authenticate(request)
