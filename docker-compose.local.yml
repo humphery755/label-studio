@@ -3,10 +3,11 @@ services:
     build:
       context: .
       args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set}
         HTTP_PROXY: http://172.17.0.1:10086
         HTTPS_PROXY: http://172.17.0.1:10086
-        NO_PROXY: localhost,127.0.0.1,172.17.0.1,registry.tydic.com,192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
-    image: registry.tydic.com/cube-studio/label-studio:latest
+        NO_PROXY: localhost,127.0.0.1,172.17.0.1,${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set},192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
+    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set}/cube-studio/label-studio:latest
     restart: unless-stopped
     ports:
       - "8090:8085"
@@ -26,10 +27,11 @@ services:
     build:
       context: .
       args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set}
         HTTP_PROXY: http://172.17.0.1:10086
         HTTPS_PROXY: http://172.17.0.1:10086
-        NO_PROXY: localhost,127.0.0.1,172.17.0.1,registry.tydic.com,192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
-    image: registry.tydic.com/cube-studio/label-studio:latest
+        NO_PROXY: localhost,127.0.0.1,172.17.0.1,${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set},192.168.171.24,pypi.org,files.pythonhosted.org,registry.npmjs.org,nginx.org,rockylinux.org
+    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY is not set}/cube-studio/label-studio:latest
     restart: unless-stopped
     expose:
       - "8000"

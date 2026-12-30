@@ -11,6 +11,9 @@ usage() { echo "Usage: $0 <build|up|down>"; exit 1; }
 [ -f .env.local ] || { echo "ERR: .env.local missing"; exit 1; }
 set -a; . ./.env.local; set +a
 
+# 镜像仓库地址必须显式提供（不写死、无默认值）
+[ -n "${IMAGE_REGISTRY:-}" ] || { echo 'ERR: IMAGE_REGISTRY is not set in .env.local'; exit 1; }
+
 # 映射并校验 VECTOR_DB_* -> POSTGRE_*（缺失即报错退出）
 for src in VECTOR_DB_HOST VECTOR_DB_PORT VECTOR_DB_NAME VECTOR_DB_USER VECTOR_DB_PASSWORD; do
   [ -n "${!src:-}" ] || { echo "ERR: $src is not set in .env.local"; exit 1; }
