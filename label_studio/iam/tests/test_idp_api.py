@@ -110,3 +110,34 @@ class IamIdpApiTests(APITestCase):
         delete = self.client.delete(f'{url}{row_id}/')
         self.assertEqual(delete.status_code, 204)
         self.assertFalse(IamScimGroupMapping.objects.filter(idp__organization=self.org).exists())
+
+    def test_group_mapping_patch_binds_project(self):
+        # SCIM 推送先建注册行（映射为空），管理员经 PATCH 绑定项目
+        from iam.models import IamScimGroupMapping
+
+        project = ProjectFactory(organization=self.org)
+        IamIdentityProvider.objects.create(
+            organization=self.org, discovery_url='https://x.example.com/w', client_id='c'
+        )
+        idp = IamIdentityProvider.objects.get(organization=self.org)
+        row = IamScimGroupMapping.objects.create(idp=idp, scim_group_display='cube-public')
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('iam:idp-group-mappings', kwargs={'pk': self.org.pk})
+        patch = self.client.patch(f'{url}{row.pk}/', {'project': project.pk}, format='json')
+        self.assertEqual(patch.status_code, 200, patch.content[:300])
+        row.refresh_from_db()
+        self.assertEqual(row.project_id, project.pk)
+
+    def test_group_mapping_patch_rejects_both_project_and_unit(self):
+        from iam.models import IamScimGroupMapping
+
+        project = ProjectFactory(organization=self.org)
+        IamIdentityProvider.objects.create(
+            organization=self.org, discovery_url='https://x.example.com/w', client_id='c'
+        )
+        idp = IamIdentityProvider.objects.get(organization=self.org)
+        row = IamScimGroupMapping.objects.create(idp=idp, scim_group_display='cube-x')
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('iam:idp-group-mappings', kwargs={'pk': self.org.pk})
+        patch = self.client.patch(f'{url}{row.pk}/', {'project': project.pk, 'unit': 1}, format='json')
+        self.assertEqual(patch.status_code, 400, patch.content[:300])

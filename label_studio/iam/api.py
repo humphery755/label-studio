@@ -329,6 +329,26 @@ class IdpClaimMappingDetailAPI(APIView):
 
 
 @extend_schema(tags=['Organizations'])
+def _mapping_target(org_pk: int, data: dict):
+    """映射目标的 project/unit 恰一校验（POST 与 PATCH 共用）；返回 (project, unit)。"""
+    has_project, has_unit = bool(data.get('project')), bool(data.get('unit'))
+    # [iam] 定制点：project/unit 恰一（Spec §8）——双空无目标、双有语义冲突
+    if has_project == has_unit:
+        raise ValidationError({'detail': 'project 与 unit 必须二选一'})
+    if has_project:
+        from projects.models import Project
+
+        project = Project.objects.filter(pk=data['project']).first()
+        # 跨租户完整性：映射目标必须属于当前组织，防 A 组织操纵 B 项目成员
+        if project is None or project.organization_id != org_pk:
+            raise ValidationError({'detail': '项目不存在或不属于当前组织'})
+        return project, None
+    unit = IamOrgUnit.objects.filter(pk=data['unit'], organization_id=org_pk).first()
+    if unit is None:
+        raise ValidationError({'detail': '部门不存在或不属于当前组织'})
+    return None, unit
+
+
 class IdpGroupMappingsAPI(APIView):
     """SCIM 组→项目映射的列表与新增（管理员）。"""
 
@@ -363,23 +383,7 @@ class IdpGroupMappingsAPI(APIView):
         data = request.data
         if not data.get('scim_group_display'):
             raise ValidationError({'detail': 'scim_group_display 必填'})
-        has_project, has_unit = bool(data.get('project')), bool(data.get('unit'))
-        # [iam] 定制点：project/unit 恰一（Spec §8）——双空无目标、双有语义冲突
-        if has_project == has_unit:
-            raise ValidationError({'detail': 'project 与 unit 必须二选一'})
-        project = None
-        unit = None
-        if has_project:
-            from projects.models import Project
-
-            project = Project.objects.filter(pk=data['project']).first()
-            # 跨租户完整性：映射目标必须属于当前组织，防 A 组织操纵 B 项目成员
-            if project is None or project.organization_id != pk:
-                raise ValidationError({'detail': '项目不存在或不属于当前组织'})
-        else:
-            unit = IamOrgUnit.objects.filter(pk=data['unit'], organization_id=pk).first()
-            if unit is None:
-                raise ValidationError({'detail': '部门不存在或不属于当前组织'})
+        project, unit = _mapping_target(pk, data)
         row = IamScimGroupMapping.objects.create(
             idp=idp,
             scim_group_display=data['scim_group_display'],
@@ -402,6 +406,27 @@ class IdpGroupMappingsAPI(APIView):
 
 @extend_schema(tags=['Organizations'])
 class IdpGroupMappingDetailAPI(APIView):
+    def patch(self, request: Request, pk: int, row_id: int) -> Response:
+        """绑定/改绑映射目标（SCIM 推送的注册行由管理员在此绑定项目或部门）。"""
+        _assert_org_admin(request, pk)
+        from iam.models import IamScimGroupMapping
+
+        row = get_object_or_404(IamScimGroupMapping, pk=row_id, idp__organization_id=pk)
+        project, unit = _mapping_target(pk, request.data)
+        row.project = project
+        row.unit = unit
+        row.save(update_fields=['project', 'unit'])
+        return Response(
+            {
+                'id': row.pk,
+                'scim_group_display': row.scim_group_display,
+                'external_id': row.external_id,
+                'project': row.project_id,
+                'unit': row.unit_id,
+                'unit_path': row.unit.path if row.unit_id else None,
+            }
+        )
+
     def delete(self, request: Request, pk: int, row_id: int) -> Response:
         _assert_org_admin(request, pk)
         from iam.models import IamScimGroupMapping
