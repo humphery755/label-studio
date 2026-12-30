@@ -310,6 +310,12 @@ def main():
         call_command('shell_plus')
         return
 
+    if input_args.command == 'iam_scim_token':
+        call_command(
+            'iam_scim_token', input_args.email, org=input_args.org, reset=input_args.reset
+        )
+        return
+
     if input_args.command == 'calculate_stats_all_orgs':
         from tasks.functions import calculate_stats_all_orgs
 

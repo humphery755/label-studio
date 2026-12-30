@@ -168,6 +168,15 @@ def parse_input_args(input_args):
         'annotations_fill_updated_by', help='Fill the updated_by field for Annotations', parents=[root_parser]
     )
 
+    # iam_scim_token sub-command parser（IAM 运维：生成/重置组织 SCIM Bearer token）
+    iam_scim_token = subparsers.add_parser(
+        'iam_scim_token', help="Generate/reset the SCIM Bearer token for a user's organization",
+        parents=[root_parser]
+    )
+    iam_scim_token.add_argument('email', help='Target user email (its active organization)')
+    iam_scim_token.add_argument('--org', type=int, default=None, help='Explicit organization ID (default active org)')
+    iam_scim_token.add_argument('--reset', action='store_true', help='Regenerate even if a token exists')
+
     args = parser.parse_args(input_args)
 
     if not hasattr(args, 'label_config'):

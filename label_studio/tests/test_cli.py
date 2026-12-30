@@ -51,3 +51,13 @@ def test_user_active_organization_counters():
 
     assert user.active_organization_annotations().count() == 9
     assert user.active_organization_contributed_project_number() == 3
+
+
+@pytest.mark.django_db
+def test_iam_scim_token_args():
+    """iam_scim_token 运维命令注册进 CLI（bootstrap 文档指引 label-studio iam_scim_token）。"""
+    input_args = parse_input_args(['iam_scim_token', 'admin@example.com', '--org', '1', '--reset'])
+    assert input_args.command == 'iam_scim_token'
+    assert input_args.email == 'admin@example.com'
+    assert input_args.org == 1
+    assert input_args.reset is True
