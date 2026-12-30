@@ -171,5 +171,9 @@ class IamOidcCallbackView(View):
             # set_membership 的保护性拒绝（如最后一名管理员被降级）：登录被拒而非 500
             return render(request, 'iam/oidc_denied.html', {'code': 'provisioning_blocked'}, status=403)
 
+        # LS 自定义 login 包装：auth.login 后写 session['last_login']——否则
+        # InactivitySessionTimeoutMiddleWare 把新会话判为超时（last_login 缺省 0）
+        # 立即登出，回调后落到登录页
+        from users.functions.common import login
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
         return HttpResponseRedirect(next_url)
