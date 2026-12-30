@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 ARG ROCKY_VERSION=10.3
-ARG PYTHON_VERSION=3.14
+# 3.14 下 collectstatic 段错误（exit 139，Rocky minimal + venv-builder 复现，
+# 3.13.7 本机全套通过）；requires-python >=3.11 合规
+ARG PYTHON_VERSION=3.13
 ARG UV_VERSION=0.13
 
 ################################ Overview
