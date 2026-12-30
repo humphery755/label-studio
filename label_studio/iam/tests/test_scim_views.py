@@ -101,6 +101,21 @@ class ScimUserFilterTests(ScimUsersBase):
         self.assertEqual(body['totalResults'], 1)
         self.assertEqual(body['Resources'][0]['id'], str(target.pk))
 
+    def test_get_users_without_filter_returns_full_list(self):
+        # IdP discover/全量拉取（Authentik SCIM outbound 不发 filter）：返回组织全部活跃成员
+        from iam.tests.utils import set_member
+
+        m1 = UserFactory(email='list-a@example.com')
+        set_member(m1, self.org, role=Role.ANNOTATOR)
+        m2 = UserFactory(email='list-b@example.com')
+        set_member(m2, self.org, role=Role.ANNOTATOR)
+        response = self._get(self._users_url())
+        self.assertEqual(response.status_code, 200)
+        body = json.loads(response.content)
+        usernames = {r['userName'] for r in body['Resources']}
+        self.assertIn('list-a@example.com', usernames)
+        self.assertIn('list-b@example.com', usernames)
+
     def test_filter_by_external_id_eq(self):
         from users.models import User
 

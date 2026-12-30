@@ -136,8 +136,23 @@ class ScimUsersView(View):
         if error:
             return error
         parsed = _parse_filter(unquote(request.GET.get('filter', '')))
-        if parsed is None:
+        if parsed is None and request.GET.get('filter', ''):
             return scim_error(400, '仅支持 userName eq 或 externalId eq 精确匹配')
+        if parsed is None:
+            # 无 filter：全量列表（IdP discover/分页拉取，Authentik SCIM outbound 不发 filter）
+            from organizations.models import OrganizationMember
+
+            members = (
+                OrganizationMember.objects.filter(organization=idp.organization, deleted_at__isnull=True)
+                .select_related('user')
+            )
+            resources = [
+                _user_resource(m.user, idp, external_id=_stored_external_id(m.user, idp)) for m in members
+            ]
+            return JsonResponse(
+                {'schemas': [_LIST_RESPONSE_SCHEMA], 'totalResults': len(resources), 'startIndex': 1,
+                 'Resources': resources}
+            )
         field, value = parsed
         user = None
         if field == 'userName' and value:
