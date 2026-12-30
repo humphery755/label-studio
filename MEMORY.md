@@ -35,7 +35,7 @@
 - **构建容器内 git clone github.com 必失败**（135s 超时/early EOF；小 GET 通、clone 数据流被干扰，宿主机同样复现），但**走 mihomo 代理（127.0.0.1:10086）clone 成功**。修复链路（已持久化）：
   - `docker-compose.local.yml` 两个 service 的 build 段注入 `HTTP_PROXY/HTTPS_PROXY=http://172.17.0.1:10086` + `NO_PROXY=…,pypi.org,…,registry.tydic.com`（BuildKit 自动把代理 build args 转为 RUN 环境变量，git/uv 生效）
   - 容器访问宿主代理：`/etc/sysctl.d/99-docker-proxy-localnet.conf`（`net.ipv4.conf.all.route_localnet=1`，否则 DNAT 到 127.0.0.1 被内核静默丢包）+ `docker-proxy-nat.service`（PREROUTING DNAT `172.16.0.0/12:10086→127.0.0.1:10086` + INPUT SNAT 源伪装 127.0.0.1——绕开 mihomo `allow-lan: false` 的源地址过滤，容器连 172.17.0.1:10086 即可用代理）
-- **Dockerfile 本地定制（未提交）**：frontend-builder 基础镜像改为 `registry.tydic.com/oven/bun:1.3.9`（原 `oven/bun:${BUN_VERSION}-slim`，ARG BUN_VERSION 已删）。内部仓库直连（insecure-registry），不经 docker.io mirror。
+- **Dockerfile 本地定制（已提交）**：frontend-builder 基础镜像前缀参数化为 `${IMAGE_REGISTRY}`（ARG 无默认值），compose 的 image/NO_PROXY/build args 走 `${IMAGE_REGISTRY:?...}`（缺失即报错），run.sh 校验 `.env.local` 的 `IMAGE_REGISTRY`（当前值 `registry.tydic.com`，仅存在于 .env.local，代码/配置中禁止出现该域名）。内部仓库直连（insecure-registry），不经 docker.io mirror。
 - **docker daemon 是 containerd 镜像存储 + k3s 节点**：docker 29.4.1 overlayfs containerd snapshotter，镜像在 daemon 内嵌 containerd（不在系统 containerd 的 ns 里，`ctr ns ls` 查不到）；`docker images --digests` 不显示 digest。restart dockerd 会短暂中断容器（unless-stopped 自动恢复）。
 - **BuildKit 会缓存坏的 resolve 结果**：mirror 修好后 build 仍报旧错误，需 `docker builder prune -af` 清缓存。
 - **本机直连 github 小请求通但 clone 断**：宿主机 `git clone` 也失败（曾误读管道退出码误判成功，验证要用 `ls .git` 而非 `$?`）；`git -c http.proxy=http://127.0.0.1:10086 clone` 可通。容器内测代理用 git，别用 busybox wget（其 https-over-proxy CONNECT 实现残缺，会误报 502）。
