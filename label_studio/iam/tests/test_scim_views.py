@@ -242,3 +242,22 @@ class ScimGroupsTests(ScimUsersBase):
         body = json.loads(response.content)
         self.assertEqual(body['displayName'], 'team-a')
         self.assertIn('id', body)
+
+    def test_delete_group_removes_mapping_row(self):
+        # 平台删项目组 → Authentik 删组 → SCIM DELETE：注册/映射行删除，204
+        from iam.models import IamScimGroupMapping
+
+        response = self.client.delete(
+            reverse('iam:scim-group-detail', kwargs={'display': 'team-a'}),
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 204, response.content[:200])
+        self.assertFalse(IamScimGroupMapping.objects.filter(pk=self.mapping.pk).exists())
+
+    def test_delete_unknown_group_is_idempotent_204(self):
+        # 不存在视为已删除（与 Users DELETE 幂等语义一致，IdP 重推不报错）
+        response = self.client.delete(
+            reverse('iam:scim-group-detail', kwargs={'display': 'no-such-team'}),
+            HTTP_AUTHORIZATION=f'Bearer {TOKEN}',
+        )
+        self.assertEqual(response.status_code, 204, response.content[:200])

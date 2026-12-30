@@ -195,6 +195,34 @@ class ScimGroupsView(View):
             return scim_error(404, '未注册的组')
         return JsonResponse({'schemas': [_GROUP_SCHEMA], 'id': str(row.pk), 'displayName': row.scim_group_display})
 
+    def delete(self, request, display: str | None = None):
+        """删除注册/映射行（平台删项目组 → IdP 删组 → SCIM DELETE）；不存在幂等 204。
+
+        级联语义：IamScimGroupMapping 是注册行即映射行（project FK 指向本行，
+        删行不级联删除项目/成员），残留的 ProjectMember 关系由后续 SCIM 推送
+        或管理员手工清理——与 Users DELETE 的软删语义一致，不做隐式成员清洗。
+        """
+        idp, error = _authenticate(request)
+        if error:
+            return error
+        external_id = request.GET.get('externalId') or None
+        row = resolve_group(idp, external_id=external_id, ident=display)
+        if row is None:
+            return HttpResponse(status=204)  # 不存在视为已删除（与 Users DELETE 对齐）
+        name, pk = row.scim_group_display, row.pk
+        row.delete()
+        from iam.audit import record
+
+        record(
+            idp.organization_id,
+            'scim_group_delete',
+            source='scim',
+            idp_id=idp.pk,
+            rule=name,
+            detail={'group': name, 'mapping_pk': pk},
+        )
+        return HttpResponse(status=204)
+
     @staticmethod
     def _parse_operations(payload) -> tuple[list[str], list[str]]:
         # RFC 7644 op 大小写不敏感（Entra 发送 "Add"/"Remove"）
