@@ -16,9 +16,13 @@ services:
       - app
     environment:
       - LABEL_STUDIO_HOST=${LABEL_STUDIO_HOST:-}
+      # 平台 dev 前端嵌入式访问：非空时把 XFO 换成 CSP frame-ancestors（生产同源部署不设）
+      - ALLOWED_FRAME_ANCESTORS=${ALLOWED_FRAME_ANCESTORS:-}
     volumes:
       - ./mydata:/label-studio/data:rw
       - ./deploy/nginx/certs:/certs:ro
+      # 仓库内 nginx 入口脚本直接挂入（fork 脚本改动免重建镜像生效）
+      - ./deploy/docker-entrypoint.d/common/10-configure-nginx.sh:/label-studio/deploy/docker-entrypoint.d/common/10-configure-nginx.sh:ro
     command: nginx
 
   app:
@@ -43,6 +47,8 @@ services:
       - POSTGRE_USER=${POSTGRE_USER}
       - POSTGRE_PASSWORD=${POSTGRE_PASSWORD}
       - LABEL_STUDIO_HOST=${LABEL_STUDIO_HOST:-}
+      # 平台 dev 前端（localhost 跨端口）嵌入时其 Origin 的 POST 需过 CSRF 校验
+      - CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
       - JSON_LOG=1
     volumes:
       - ./mydata:/label-studio/data:rw

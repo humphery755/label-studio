@@ -57,6 +57,14 @@ else
   echo >&3 "=> Skipping replace app endpoint."
 fi
 
+if [ -n "${ALLOWED_FRAME_ANCESTORS:-}" ]; then
+  echo >&3 "=> Allowing frame ancestors: $ALLOWED_FRAME_ANCESTORS"
+  sed -i "s|add_header X-Frame-Options \"SAMEORIGIN\" always;|add_header Content-Security-Policy \"frame-ancestors 'self' $ALLOWED_FRAME_ANCESTORS\" always;|" $NGINX_CONFIG
+  echo >&3 "=> Successfully replaced X-Frame-Options with frame-ancestors."
+else
+  echo >&3 "=> Skipping allowing frame ancestors."
+fi
+
 LABEL_STUDIO_HOST_NO_SCHEME=${LABEL_STUDIO_HOST#*//}
 LABEL_STUDIO_HOST_NO_TRAILING_SLASH=${LABEL_STUDIO_HOST_NO_SCHEME%/}
 LABEL_STUDIO_HOST_SUBPATH=$(echo "$LABEL_STUDIO_HOST_NO_TRAILING_SLASH" | cut -d'/' -f2- -s)
