@@ -46,6 +46,9 @@ export const CreateProject = ({ onClose }) => {
   };
 
   const create = async ({ title, description }) => {
+    // The draft is created asynchronously; without it there is no project to update.
+    if (!project?.id) return null;
+
     // First, persist project with label_config so import/reimport validates against it
     const response = await api.callApi("updateProject", {
       params: {
@@ -90,7 +93,7 @@ export const CreateProject = ({ onClose }) => {
   const onCreate = () => form.submit();
 
   const onSaveName = async () => {
-    if (error || !project) return;
+    if (error || !project?.id) return;
     const res = await api.callApi("updateProjectRaw", {
       params: {
         pk: project.id,
@@ -116,7 +119,7 @@ export const CreateProject = ({ onClose }) => {
   const onDelete = React.useCallback(() => {
     const performClose = async () => {
       setWaitingStatus(true);
-      if (project)
+      if (project?.id)
         await api.callApi("deleteProject", {
           params: {
             pk: project.id,
@@ -175,7 +178,7 @@ export const CreateProject = ({ onClose }) => {
               onClick={onCreate}
               waiting={waiting || uploading || form.isSubmitting}
               waitingClickable={false}
-              disabled={!project || uploadDisabled || error}
+              disabled={!project?.id || uploadDisabled || error}
             >
               Save
             </Button>

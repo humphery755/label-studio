@@ -17,12 +17,13 @@
 - **登录无默认账号**：当前版本 migration 的 `add_users` 已被注释移除（`users/migrations/0001_squashed_*.py:73`），compose 也没设 `DJANGO_USERNAME/DJANGO_PASSWORD`；首次访问 http://localhost:8090 走 Web 注册页自建账号。实际库（外部 Postgres，`.env.local` 的 VECTOR_DB_*，usql 配置别名 `label_studio`，用户表叫 `htx_user` 不叫 `user`）现有两个账号：`yuhui@tydic.com`（id=1，2026-12-16 自注册）与 `humphery@tydic.com`（id=2，主力 API 账号）。忘密码重置：`docker compose -f docker-compose.local.yml exec app label-studio reset_password`（交互式输入邮箱+新密码）。
 - **API Token 认证（2026-12-23 打通）**：组织 1 的 `legacy_api_tokens_enabled` 已置 true（`UPDATE jwt_auth_jwtsettings SET legacy_api_tokens_enabled=true WHERE organization_id=1`），DRF Token（`Authorization: Token <40位hex>`）可用；`humphery@tydic.com` 的 Token 经容器内 `python label_studio/manage.py drf_create_token humphery@tydic.com` 生成，值存 cube-studio 仓库 `.env.local` 的 `LABEL_STUDIO_TOKEN`（host 键 `LABEL_STUDIO_HOST=http://127.0.0.1:8090`）。注意：旧 JWT（SECRET_KEY 持久化前签发）会签名失效返回 401；签发长效 JWT 的正路是 `POST /api/token/`（TTL 默认 200 年，需已认证身份）。
 - **`.env-usql` 是多行 INI**：提取 DSN 用 `sed -n 's/^DSN=//p' .env-usql`，别用 `grep -A1 '\[别名\]'`（DSN 在别名行后第 3 行，会漏匹配得到空 DSN，报 "not connected"）。
+- **建项目报 `Can't find key \`pk\` in data [/projects/:pk]`（2026-12-31）**：表象是前端 Runtime error，根因是 `POST /api/projects` 返回 403（登录账号是 annotator，IAM 规则只放组织管理员建项目）→ 草稿项目未创建 → `projectAtom` 保持空对象 `{}`（truthy，绕过 `!project` 判断）→ 点 Save 时 `updateProject` 拿不到 pk。修复：① `humphery@tydic.com` 提为组织管理员（API token 验证 POST 201）；② `CreateProject.jsx` 改用 `project?.id` 判定草稿就绪（Save 禁用 + create/onSaveName/onDelete 守卫），带单元测试。排查用：`docker logs label-studio-nginx-1 | grep api/projects` 看状态码，`organizations_organizationmember` 表看 role/approved_at。
 
 ## IAM（组织与权限定制，2026-12-24 落地）
 
 - **定制目录**：`label_studio/iam/`（后端 Django app）与 `web/apps/labelstudio/src/iam/`（前端）。原文件的接线点清单见 `docs/superpowers/specs/2026-12-24-iam-enforcement-design.md` §6.2，每处标注 `# [iam] 定制点`（前端 `// [iam] 定制点`）。升级上游时逐一核对这些接线点。
 - **总闸**：环境变量 `IAM_ENFORCEMENT`（默认 `true`）。置 `false` 时规则/对象级/准入门全部回退上游「登录即全权」行为（部署出错时的逃生通道；注意规则注册在进程启动时判定，切换开关需重启）。
-- **运维命令**：`label-studio iam_promote <email> [--org <pk>] [--revoke]`——把成员提为管理员并批准（`--revoke` 反向）。容器内：`docker compose -f docker-compose.local.yml exec app label-studio iam_promote <email> ...`。
+- **运维命令**：`python label_studio/manage.py iam_promote <email> [--org <pk>] [--revoke]`——把成员提为管理员并批准（`--revoke` 反向）。容器内：`docker compose -f docker-compose.local.yml exec -T app python label_studio/manage.py iam_promote <email> ...`（注意：`label-studio iam_promote` 子命令**未**在 `core/argparser.py` 注册，只有 `iam_scim_token` 注册了；直接跑 CLI 会报 invalid choice）。
 - **租户（组织）创建 runbook**：`Organization.created_by` 是 OneToOne，第二个租户起不要填它——超级用户在 Django admin 建 Organization（`created_by` 留空）→ `iam_promote <email> --org <pk>` 设首个管理员。组织的兜底保护是「最后一名管理员不可降级/移除」。
 - **迁移语义**：`organizations/0009` 把存量未删除成员全部置为 `admin` + 已批准（零行为突变）——上线后按需用管理界面逐个降级。
 - **关键行为**：新注册（含邀请链接注册）一律待批准；标注员只看到被分配的项目、只能改自己的标注；管理类 API（建项目/存储/ML/webhook/导出/成员管理）仅组织管理员；跨组织对象按「对象所在组织」判定。

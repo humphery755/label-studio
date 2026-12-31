@@ -98,6 +98,23 @@ describe("CreateProject", () => {
     );
   });
 
+  it("keeps the draft actions off until the draft project exists", async () => {
+    // A draft creation that failed leaves the atom at its empty initial value.
+    UseDraftProjectModule.useDraftProject.mockReturnValue({ project: {}, setProject: mock() });
+    const onClose = renderPage();
+    const name = screen.getByLabelText("Project Name");
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    fireEvent.change(name, { target: { value: "Cats" } });
+    fireEvent.submit(name.closest("form"));
+    fireEvent.blur(name);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel project creation" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(callApi).not.toHaveBeenCalled();
+  });
+
   it("shows a name the API refuses on the field and blocks Save until it changes", async () => {
     callApi.mockImplementation(async (method, options) =>
       method === "updateProjectRaw" && options?.body?.title === "Taken"
